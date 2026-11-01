@@ -1,0 +1,12 @@
+--- a/dbus_next/message_bus.py
++++ b/dbus_next/message_bus.py
+@@ -652,8 +652,8 @@
+                         ))
+                     return True
+ 
+             def __exit__(self, exc_type, exc_value, tb):
+-                self._exit(exc_type, exc_value, tb)
++                return self._exit(exc_type, exc_value, tb)
+ 
+             def send_error(self, exc):
+                 self._exit(exc.__class__, exc, exc.__traceback__)

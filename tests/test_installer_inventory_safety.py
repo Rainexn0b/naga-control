@@ -92,13 +92,15 @@ def test_dpkg_nul_version_unknown(tmp_path: Path) -> None:
 
 
 def test_dpkg_malformed_rows_unknown(tmp_path: Path) -> None:
-    for row in (
-        "bad-row-without-status",
-        "install ok installed pkg 1.0 extra",
-        "bogus status here pkg 1.0",
-        "install ok installed bad!name 1.0",
+    for index, row in enumerate(
+        (
+            "bad-row-without-status",
+            "install ok installed pkg 1.0 extra",
+            "bogus status here pkg 1.0",
+            "install ok installed bad!name 1.0",
+        )
     ):
-        case = tmp_path / str(abs(hash(row)) % 100000)
+        case = tmp_path / f"case-{index}"
         case.mkdir()
         fake, script = offer_harness(case)
         _ubuntu_absent(fake, script)
