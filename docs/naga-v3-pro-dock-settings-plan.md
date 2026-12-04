@@ -24,6 +24,11 @@ explicit-startup artifacts and an approved immutable Naga source reference. See
 
 ## Authority And Scope
 
+2026-11-02: native initial pairing is now a separately authorized milestone in
+[the pairing plan](naga-v3-pro-pairing-plan.md), with hardware testing deferred.
+This does not alter the settings-only composition or retrospectively remove its
+pairing exclusions. Pairing activation/client/wizard remain separate software gates.
+
 The published/direct v0.1 contract remains wired `1532:00E7` and HyperSpeed
 `1532:00E8`. This user-requested local candidate adds a separate settings-only
 boundary for a verified slot-1 Naga V3 Pro logical `00E8` behind Mouse Dock Pro
