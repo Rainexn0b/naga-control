@@ -211,6 +211,66 @@ def test_shift_left_brace_records_shift_left_brace_combo(
     assert recorded == [("key_combo", "left_shift+left_brace")]
 
 
+def test_plain_comma_records_comma_key(qapp: QApplication) -> None:
+    recorder = KeyRecorder()
+    recorded = _recorded(recorder)
+    recorder.click()
+    _key(
+        qapp,
+        recorder,
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_Comma,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+    assert recorded == [("key", "comma")]
+
+
+def test_plain_period_records_dot_key(qapp: QApplication) -> None:
+    recorder = KeyRecorder()
+    recorded = _recorded(recorder)
+    recorder.click()
+    _key(
+        qapp,
+        recorder,
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_Period,
+        Qt.KeyboardModifier.NoModifier,
+    )
+
+    assert recorded == [("key", "dot")]
+
+
+def test_ctrl_comma_records_ctrl_comma_combo(qapp: QApplication) -> None:
+    recorder = KeyRecorder()
+    recorded = _recorded(recorder)
+    recorder.click()
+    _key(
+        qapp,
+        recorder,
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_Comma,
+        Qt.KeyboardModifier.ControlModifier,
+    )
+
+    assert recorded == [("key_combo", "left_ctrl+comma")]
+
+
+def test_ctrl_period_records_ctrl_dot_combo(qapp: QApplication) -> None:
+    recorder = KeyRecorder()
+    recorded = _recorded(recorder)
+    recorder.click()
+    _key(
+        qapp,
+        recorder,
+        QEvent.Type.KeyPress,
+        Qt.Key.Key_Period,
+        Qt.KeyboardModifier.ControlModifier,
+    )
+
+    assert recorded == [("key_combo", "left_ctrl+dot")]
+
+
 def test_ctrl_shift_asterisk_records_ctrl_shift_8(qapp: QApplication) -> None:
     recorder = KeyRecorder()
     recorded = _recorded(recorder)
