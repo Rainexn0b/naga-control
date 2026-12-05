@@ -16,6 +16,35 @@ from private_bus_temp_fakes import private_temp_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 
+_MODEL_STATUSES = {
+    "Source-only candidate. Connect explicitly; no service will be started.": "idle",
+    "Connecting to an existing candidate owner.": "connecting",
+    "Connected. No route was selected automatically.": "connected",
+    "Candidate request failed; refresh or reconnect explicitly.": "request-failed",
+    "Candidate polling intent or readiness is unavailable.": "client-not-ready",
+    "Invalid candidate polling request.": "client-invalid-configuration",
+    "Candidate service is unavailable. Reconnect explicitly.": "client-unavailable",
+    "Invalid candidate service response.": "client-invalid-response",
+}
+_FAILURE_CLASSES = {
+    "CandidateClientError",
+    "CandidateStartupError",
+    "CandidateStartupCleanupError",
+    "CancelledError",
+    "OSError",
+    "RuntimeError",
+    "TimeoutError",
+}
+
+
+def model_status(message: object) -> str:
+    return _MODEL_STATUSES.get(message, "other") if isinstance(message, str) else "other"
+
+
+def safe_failure_class(error: BaseException) -> str:
+    name = type(error).__name__
+    return name if name in _FAILURE_CLASSES else "OtherError"
+
 
 class Child:
     def __init__(self, kind: str, scenario: str, *, address: str) -> None:

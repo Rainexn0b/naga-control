@@ -13,6 +13,7 @@ import pytest
 from candidate_lifecycle_fakes import FakeReaderLoop, FakeUsbMonitor
 from candidate_process_fakes import NativeGui, ServiceHarness
 from candidate_route_fakes import Factories
+from candidate_runner_subprocess import model_status, safe_failure_class
 from candidate_startup_fakes import Context
 from PySide6.QtCore import QSocketNotifier, QTimer
 from PySide6.QtWidgets import QApplication
@@ -37,12 +38,25 @@ def emit(stage: str, **values: object) -> None:
 class GuiProbe(gui_runner.CandidateGuiRunner):
     def test_command(self, line: bytes) -> None:
         owner = self._owner
-        if owner is not None and owner.window is not None:
-            if line == b"connect":
-                owner.window.connect_button.click()  # Explicit test user intent only.
-            elif line == b"quit":
-                assert self._app is not None
-                self._app.quit()
+        window = None if owner is None else owner.window
+        if line == b"connect":
+            button = None if window is None else window.connect_button
+            enabled = button is not None and button.isEnabled()
+            emit(
+                "connect-before-click",
+                owner_present=owner is not None,
+                window_present=window is not None,
+                button_enabled=enabled,
+            )
+            clicked = False
+            if button is not None:
+                button.clicked.connect(lambda: emit("connect-dispatched"))
+                button.click()  # Explicit test user intent only.
+                clicked = True
+            emit("connect-after-click", click_called=clicked)
+        elif line == b"quit" and owner is not None and window is not None:
+            assert self._app is not None
+            self._app.quit()
 
 
 class Control:
@@ -64,6 +78,28 @@ class Control:
         self.ghosts: list[asyncio.Task[None]] = []
         self.idle = False
         self.unsafe_closed: Callable[[], bool] = lambda: False
+        self.connect_requested = False
+        self.last_gui_state: tuple[bool, bool, str] | None = None
+
+    def report_gui_state(self) -> None:
+        if not self.connect_requested:
+            return
+        owner = getattr(self.runner, "_owner", None)
+        model = None if owner is None else getattr(owner, "model", None)
+        state = None if model is None else model.state
+        snapshot = (
+            False if state is None else bool(state.busy),
+            False if state is None else bool(state.connected),
+            "no-model" if state is None else model_status(state.message),
+        )
+        if snapshot != self.last_gui_state:
+            self.last_gui_state = snapshot
+            emit(
+                "gui-model",
+                busy=snapshot[0],
+                connected=snapshot[1],
+                status=snapshot[2],
+            )
 
     def service_start(self) -> None:
         self.loop = asyncio.get_running_loop()
@@ -81,6 +117,7 @@ class Control:
         self.timer.start(10)
 
     def tick(self) -> None:
+        self.report_gui_state()
         if self.unsafe_closed():
             emit("unsafe-closed")
             return
@@ -126,6 +163,11 @@ class Control:
             line, self.buffer = self.buffer.split(b"\n", 1)
             if line == b"release":
                 self.release()
+            elif line == b"connect":
+                self.connect_requested = True
+                emit("command-received", command="connect")
+                if isinstance(self.runner, GuiProbe):
+                    self.runner.test_command(line)
             elif line == b"inspect":
                 emit(
                     "inspect",
@@ -254,6 +296,23 @@ def main() -> None:
         patch.setattr(QApplication, "exec", qt_exec)
         factory = NativeGui()
         if not native:
+            original_bus_connect = factory.connect
+
+            async def observed_bus_connect(address: str) -> object:
+                emit("fake-bus-connect", result="entry")
+                try:
+                    bus = await original_bus_connect(address)
+                except BaseException as error:
+                    emit(
+                        "fake-bus-connect",
+                        result="failure",
+                        failure_class=safe_failure_class(error),
+                    )
+                    raise
+                emit("fake-bus-connect", result="return")
+                return bus
+
+            patch.setattr(factory, "connect", observed_bus_connect)
 
             def gui_native(**_kwargs: object) -> NativeGui:
                 return factory

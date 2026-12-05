@@ -26,6 +26,38 @@ def test_real_signal_wakes_idle_runner_and_joins_clean_shutdown(
         if kind == "gui":
             child.command("connect")
             child.stage("connected")
+            records = child.records
+            command = next(item for item in records if item["stage"] == "command-received")
+            before = next(item for item in records if item["stage"] == "connect-before-click")
+            after = next(item for item in records if item["stage"] == "connect-after-click")
+            dispatched = next(item for item in records if item["stage"] == "connect-dispatched")
+            bus_events = [item for item in records if item["stage"] == "fake-bus-connect"]
+            connected_index = next(
+                index for index, item in enumerate(records) if item["stage"] == "connected"
+            )
+            assert command["command"] == "connect"
+            assert before["owner_present"] and before["window_present"] and before["button_enabled"]
+            assert after["click_called"]
+            assert records.index(dispatched) < records.index(after)
+            assert any(item["result"] == "entry" for item in bus_events)
+            assert any(item["result"] == "return" for item in bus_events)
+            assert connected_index > records.index(after)
+            assert any(
+                item["stage"] == "gui-model"
+                and item["connected"] is True
+                and item["status"]
+                in {
+                    "connecting",
+                    "connected",
+                    "request-failed",
+                    "client-not-ready",
+                    "client-invalid-configuration",
+                    "client-unavailable",
+                    "client-invalid-response",
+                    "other",
+                }
+                for item in records
+            )
         child.send(number)
         result = child.finish()
         assert result["code"] == 0 and result["closed"] and not result["quarantined"]
