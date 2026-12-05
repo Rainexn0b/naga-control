@@ -24,6 +24,8 @@ _LITERAL_KEY_TOKENS: dict[str, str] = {
     "]": "right_brace",
     "=": "equal",
     "-": "minus",
+    ",": "comma",
+    ".": "dot",
 }
 
 _CONTROL_LABELS: dict[str, str] = {

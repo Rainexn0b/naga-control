@@ -69,6 +69,13 @@ _SHIFTED_SYMBOLS: dict[int, str] = {
     Qt.Key.Key_Underscore: "minus",
     Qt.Key.Key_Plus: "equal",
 }
+# Qt reports shifted comma and period as Less/Greater on US-layout keyboards.
+# Their native scans identify the physical comma/dot keys; the ISO 102nd key
+# has different scans and is deliberately not treated as either punctuation.
+_SHIFTED_PUNCTUATION_SCANS: dict[int, tuple[str, frozenset[int]]] = {
+    Qt.Key.Key_Less: ("comma", frozenset((51, 59))),
+    Qt.Key.Key_Greater: ("dot", frozenset((52, 60))),
+}
 # Keypad keys keep their own identity: consulted only when the KeypadModifier
 # flag is set, before the plain _key_token lookup, so keypad digits/operators
 # never collapse onto main-row tokens.
@@ -114,6 +121,14 @@ def _modifier_token(event: QKeyEvent) -> str | None:
     ):
         return token.replace("left_", "right_")
     return token
+
+
+def _shifted_punctuation_token(event: QKeyEvent) -> str | None:
+    punctuation = _SHIFTED_PUNCTUATION_SCANS.get(event.key())
+    if punctuation is None or not event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
+        return None
+    token, scans = punctuation
+    return token if event.nativeScanCode() in scans else None
 
 
 class KeyRecorder(QPushButton):
@@ -205,6 +220,8 @@ class KeyRecorder(QPushButton):
                 token = _KEYPAD_KEYS.get(event.key())
             if token is None:
                 token = _key_token(event.key())
+            if token is None:
+                token = _shifted_punctuation_token(event)
             if token is None and event.modifiers() & Qt.KeyboardModifier.ShiftModifier:
                 token = _SHIFTED_SYMBOLS.get(event.key())
             if token is None:

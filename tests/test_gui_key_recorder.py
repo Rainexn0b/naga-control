@@ -12,6 +12,8 @@ from PySide6.QtWidgets import QApplication
 
 from naga_control.gui.key_recorder import KeyRecorder
 
+_CTRL_SHIFT = Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.ShiftModifier
+
 
 @pytest.fixture(scope="module")
 def qapp() -> Iterator[QApplication]:
@@ -269,6 +271,46 @@ def test_ctrl_period_records_ctrl_dot_combo(qapp: QApplication) -> None:
     )
 
     assert recorded == [("key_combo", "left_ctrl+dot")]
+
+
+@pytest.mark.parametrize(
+    ("key", "scan", "modifiers", "expected"),
+    [
+        (Qt.Key.Key_Less, 51, Qt.KeyboardModifier.ShiftModifier, "left_shift+comma"),
+        (Qt.Key.Key_Less, 59, Qt.KeyboardModifier.ShiftModifier, "left_shift+comma"),
+        (Qt.Key.Key_Greater, 52, Qt.KeyboardModifier.ShiftModifier, "left_shift+dot"),
+        (Qt.Key.Key_Greater, 60, Qt.KeyboardModifier.ShiftModifier, "left_shift+dot"),
+        (Qt.Key.Key_Less, 51, _CTRL_SHIFT, "left_ctrl+left_shift+comma"),
+        (Qt.Key.Key_Greater, 52, _CTRL_SHIFT, "left_ctrl+left_shift+dot"),
+        (Qt.Key.Key_Less, 0, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Greater, 0, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Less, 86, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Greater, 86, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Less, 94, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Greater, 94, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Less, 52, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Greater, 51, Qt.KeyboardModifier.ShiftModifier, None),
+        (Qt.Key.Key_Less, 51, Qt.KeyboardModifier.NoModifier, None),
+        (Qt.Key.Key_Greater, 52, Qt.KeyboardModifier.NoModifier, None),
+    ],
+)
+def test_shifted_punctuation_requires_matching_main_key_scan(
+    qapp: QApplication,
+    key: Qt.Key,
+    scan: int,
+    modifiers: Qt.KeyboardModifier,
+    expected: str | None,
+) -> None:
+    recorder = KeyRecorder()
+    recorded = _recorded(recorder)
+    recorder.click()
+    _key(qapp, recorder, QEvent.Type.KeyPress, key, modifiers, scan)
+
+    if expected is None:
+        assert recorded == []
+        assert recorder.text() == "Unsupported key"
+    else:
+        assert recorded == [("key_combo", expected)]
 
 
 def test_ctrl_shift_asterisk_records_ctrl_shift_8(qapp: QApplication) -> None:

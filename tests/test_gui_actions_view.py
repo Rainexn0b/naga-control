@@ -80,6 +80,24 @@ def test_parse_key_normalizes_equal_and_minus_literals() -> None:
     assert action_kind(parse_action("key", "=")) == "key"
 
 
+def test_parse_key_normalizes_comma_and_period_literals() -> None:
+    assert parse_action("key", ",") == KeyAction(key="comma")
+    assert parse_action("key", ".") == KeyAction(key="dot")
+
+
+def test_parse_comma_and_period_literals_in_key_chords() -> None:
+    assert parse_action("key_combo", "left_ctrl+,") == KeyComboAction(
+        modifiers=("left_ctrl",), key="comma"
+    )
+    assert parse_action("key_combo", "left_ctrl+.") == KeyComboAction(
+        modifiers=("left_ctrl",), key="dot"
+    )
+    assert parse_action("key", "left_ctrl+,") == KeyComboAction(
+        modifiers=("left_ctrl",), key="comma"
+    )
+    assert parse_action("key", "left_ctrl+.") == KeyComboAction(modifiers=("left_ctrl",), key="dot")
+
+
 def test_parse_key_infers_complete_modifier_chord() -> None:
     assert parse_action("key", "left_ctrl+left_shift+8") == KeyComboAction(
         modifiers=("left_ctrl", "left_shift"), key="8"
