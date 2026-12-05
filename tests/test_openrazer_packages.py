@@ -256,12 +256,14 @@ def test_focused_suite_restores_caller_environment_after_runner_error(
     original_environment = os.environ.copy()
     original_tempdir = check_tests.tempfile.tempdir
 
-    monkeypatch.setattr(check_tests.shutil, "which", lambda _tool: "/fake")
-    monkeypatch.setattr(
-        unittest.TestLoader,
-        "loadTestsFromNames",
-        lambda _self, _names: unittest.TestSuite(),
-    )
+    def find(_tool: str) -> str:
+        return "/fake"
+
+    def load(_self: unittest.TestLoader, _names: Sequence[str]) -> unittest.TestSuite:
+        return unittest.TestSuite()
+
+    monkeypatch.setattr(check_tests.shutil, "which", find)
+    monkeypatch.setattr(unittest.TestLoader, "loadTestsFromNames", load)
 
     def fail(_self: unittest.TextTestRunner, _suite: unittest.TestSuite) -> unittest.TestResult:
         assert "DBUS_SESSION_BUS_ADDRESS" not in os.environ
