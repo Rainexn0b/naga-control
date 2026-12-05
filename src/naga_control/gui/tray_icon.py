@@ -5,8 +5,18 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QImage, QPainter, QPixmap
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QAction,
+    QActionGroup,
+    QColor,
+    QFont,
+    QIcon,
+    QImage,
+    QPainter,
+    QPixmap,
+    QPolygonF,
+)
 from PySide6.QtWidgets import QMenu, QSystemTrayIcon
 
 from naga_control.config import parse_toml
@@ -43,22 +53,37 @@ def tray_icon_path() -> Path:
     return Path(__file__).resolve().parent / "assets" / "tray.png"
 
 
-def overlay_battery(base: QImage, percent: int) -> QImage:
-    """Paint the battery percentage across the bottom half of the icon."""
+def overlay_battery(base: QImage, percent: int | None, *, charging: bool = False) -> QImage:
+    """Paint the battery percentage and charging badge without overlapping them."""
     size = base.width()
     overlay = QImage(base)
     painter = QPainter(overlay)
-    banner_height = size // 2
-    banner = QRectF(0, size - banner_height, size, banner_height)
-
-    font = QFont()
-    font.setBold(True)
-    font.setPixelSize(int(banner_height * OVERLAY_MAX_RATIO))
-    painter.setFont(font)
-    painter.setPen(QColor(255, 255, 255, 255))
-    painter.drawText(banner, Qt.AlignmentFlag.AlignCenter, str(percent))
+    if percent is not None:
+        banner_height = size // 2
+        banner = QRectF(0, size - banner_height, size, banner_height)
+        font = QFont()
+        font.setBold(True)
+        font.setPixelSize(int(banner_height * OVERLAY_MAX_RATIO))
+        painter.setFont(font)
+        painter.setPen(QColor(255, 255, 255, 255))
+        painter.drawText(banner, Qt.AlignmentFlag.AlignCenter, str(percent))
+    if charging:
+        _draw_charging_badge(painter, size)
     painter.end()
     return overlay
+
+
+def _draw_charging_badge(painter: QPainter, size: int) -> None:
+    """Draw a high-contrast bolt that scales with the tray artwork."""
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.translate(size * 0.58, size * 0.05)
+    painter.scale(size / 100, size / 100)
+    painter.setPen(Qt.PenStyle.NoPen)
+    painter.setBrush(QColor("#202124"))
+    painter.drawEllipse(QRectF(0, 0, 40, 40))
+    painter.setBrush(QColor("#ffda55"))
+    points = ((23, 5), (9, 23), (18, 23), (16, 35), (31, 16), (22, 16))
+    painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
 
 
 class TrayIcon(QObject):
@@ -333,16 +358,22 @@ class TrayIcon(QObject):
         self._update_scroll()
         self.device_mode.refresh()
         self._update_onboard()
-        snapshot = self.model.snapshot
+        snapshot = self.model.snapshot if self.model.connection.reachable else None
         status = snapshot.status if snapshot else "unknown"
         transport = f" · {snapshot.transport}" if snapshot and snapshot.transport else ""
-        battery = snapshot.observed.battery_percent if snapshot else None
-        charging = snapshot.observed.charging if snapshot else False
+        observed = snapshot.observed if snapshot and status == "available" else None
+        percent = observed.battery_percent if observed else None
+        battery = round(percent) if percent is not None else None
+        charging = observed is not None and observed.charging is True
+        image = (
+            overlay_battery(self._base, battery, charging=charging)
+            if battery is not None or charging
+            else self._base
+        )
+        self.icon.setIcon(QIcon(QPixmap.fromImage(image)))
+        power = ""
         if battery is not None:
-            overlay = overlay_battery(self._base, round(battery))
-            self.icon.setIcon(QIcon(QPixmap.fromImage(overlay)))
-            bolt = " (charging)" if charging else ""
-            self.icon.setToolTip(f"Naga Control — {status}{transport} · {round(battery)}%{bolt}")
-        else:
-            self.icon.setIcon(QIcon(QPixmap.fromImage(self._base)))
-            self.icon.setToolTip(f"Naga Control — {status}{transport}")
+            power = f" · {battery}%" + (" (charging)" if charging else "")
+        elif charging:
+            power = " · charging"
+        self.icon.setToolTip(f"Naga Control — {status}{transport}{power}")
