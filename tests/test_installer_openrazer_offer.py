@@ -118,10 +118,24 @@ def test_offer_yes_with_real_helper_stages_cohort(tmp_path: Path) -> None:
     assert "Read-only install preflight passed" in result.stdout
     assert "installation staged:" in result.stdout
     assert "reboot/re-login" in result.stdout
+    assert (
+        "Experimental Arch setup offers pinned cohort "
+        "3.12.1.pr2904.fix3-1 from 6af8abdce9fae433e53ac187615263b43a54e525"
+    ) in result.stdout
     assert not any("--now" in c for c in commands)
     transaction = next(c for c in commands if c[:2] == ["sudo", "pacman"])
     assert len(transaction) == 6
     assert len(transaction[3:]) == 3
+    assert all("3.12.1.pr2904.fix3-1" in name for name in transaction[3:])
+    urls = [argument for command in commands if command[0] == "curl" for argument in command]
+    assert (
+        f"https://raw.githubusercontent.com/Rainexn0b/naga-control/{TAG}/"
+        "buildpython/openrazer_packages/pin.conf"
+    ) in urls
+    assert (
+        f"https://github.com/Rainexn0b/naga-control/releases/download/{TAG}/"
+        "openrazer-arch-packages.sha256"
+    ) in urls
     preflight = next(
         i
         for i, c in enumerate(commands)

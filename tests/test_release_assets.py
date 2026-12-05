@@ -162,7 +162,10 @@ def test_sidecar_and_file_set_strictness(tmp_path: Path, change: str) -> None:
     elif change == "hash":
         (tmp_path / package_filenames(pin)[0]).write_bytes(b"corrupt")
     elif change == "version":
-        path.write_text(text.replace("fix2-1-any", "fix1-1-any"))
+        original = package_filenames(pin)[0]
+        wrong_pin = {**pin, "OPENRAZER_PKGREL": str(int(pin["OPENRAZER_PKGREL"]) + 1)}
+        assert original in text
+        path.write_text(text.replace(original, package_filenames(wrong_pin)[0], 1))
     elif change == "binary":
         path.write_text(text.replace("  ", " *"))
     elif change == "traversal":

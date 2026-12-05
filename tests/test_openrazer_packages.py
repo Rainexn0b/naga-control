@@ -21,14 +21,18 @@ def test_pin_exact_authorized_baseline_and_safe_export(tmp_path: Path) -> None:
     pin = read_pin(PIN_PATH)
     assert pin == {
         "OPENRAZER_FORK_REPO": "Rainexn0b/openrazer",
-        "OPENRAZER_COMMIT": "26b0eeb5ed70d638fa3528851adcd5e58369a7f5",
+        "OPENRAZER_COMMIT": "6af8abdce9fae433e53ac187615263b43a54e525",
         "OPENRAZER_BRANCH": "naga-v3-pro-compat",
-        "OPENRAZER_PKGVER": "3.12.1.pr2904.fix2",
+        "OPENRAZER_PKGVER": "3.12.1.pr2904.fix3",
         "OPENRAZER_PKGREL": "1",
     }
     assert main(["--pin", str(PIN_PATH), "--github-env", str(tmp_path / "env")]) == 0
     assert (tmp_path / "env").read_text() == "".join(f"{k}={v}\n" for k, v in pin.items())
-    assert len(package_filenames(pin)) == 3
+    assert package_filenames(pin) == (
+        "openrazer-driver-dkms-local-3.12.1.pr2904.fix3-1-any.pkg.tar.zst",
+        "openrazer-daemon-local-3.12.1.pr2904.fix3-1-any.pkg.tar.zst",
+        "python-openrazer-local-3.12.1.pr2904.fix3-1-any.pkg.tar.zst",
+    )
 
 
 @pytest.mark.parametrize(
@@ -155,7 +159,8 @@ def test_regression_compiler_is_required(
 
 
 @pytest.mark.parametrize(
-    ("count", "skip", "exit_code"), [(55, False, 0), (55, True, 1), (54, False, 1)]
+    ("count", "skip", "exit_code"),
+    [(81, False, 0), (81, True, 1), (80, False, 1), (82, False, 1)],
 )
 def test_focused_suite_cannot_pass_with_silent_skips_or_missing_tests(
     monkeypatch: pytest.MonkeyPatch,
@@ -182,6 +187,91 @@ def test_focused_suite_cannot_pass_with_silent_skips_or_missing_tests(
     monkeypatch.setattr(unittest.TestLoader, "loadTestsFromNames", load)
     monkeypatch.setattr(unittest.TextTestRunner, "run", run)
     assert check_tests.main() == exit_code
+
+
+def test_focused_suite_uses_private_environment_and_restores_caller_state(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    caller_environment = {
+        "HOME": str(tmp_path / "caller-home"),
+        "XDG_RUNTIME_DIR": str(tmp_path / "caller-run"),
+        "XDG_CONFIG_HOME": str(tmp_path / "caller-config"),
+        "XDG_CACHE_HOME": str(tmp_path / "caller-cache"),
+        "XDG_DATA_HOME": str(tmp_path / "caller-data"),
+        "TMPDIR": str(tmp_path),
+        "NAGA_SERIAL_DBUS_PARENT": str(tmp_path / "caller-dbus"),
+        "DBUS_SESSION_BUS_ADDRESS": "unix:path=/caller/session",
+        "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/caller/system",
+        "DBUS_STARTER_ADDRESS": "unix:path=/caller/starter",
+        "DBUS_STARTER_BUS_TYPE": "session",
+    }
+    for key, value in caller_environment.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setattr(check_tests.tempfile, "tempdir", str(tmp_path))
+    original_environment = os.environ.copy()
+    original_tempdir = check_tests.tempfile.tempdir
+
+    def find(_tool: str) -> str:
+        return "/fake"
+
+    def load(_self: unittest.TestLoader, names: Sequence[str]) -> unittest.TestSuite:
+        assert tuple(names) == check_tests.TEST_MODULES
+        return unittest.TestSuite()
+
+    def run(_self: unittest.TextTestRunner, _suite: unittest.TestSuite) -> unittest.TestResult:
+        isolated = os.environ.copy()
+        assert not any(key.startswith("DBUS_") for key in isolated)
+        assert isolated["NAGA_SERIAL_DBUS_PARENT"] == isolated["TMPDIR"]
+        assert isolated["PYTHONDONTWRITEBYTECODE"] == "1"
+        for key in (
+            "HOME",
+            "XDG_RUNTIME_DIR",
+            "XDG_CONFIG_HOME",
+            "XDG_CACHE_HOME",
+            "XDG_DATA_HOME",
+            "TMPDIR",
+        ):
+            path = Path(isolated[key])
+            assert path.is_dir()
+            assert path.parent == Path(isolated["HOME"]).parent
+        assert check_tests.tempfile.tempdir == isolated["TMPDIR"]
+        result = unittest.TestResult()
+        result.testsRun = check_tests.EXPECTED_TESTS
+        return result
+
+    monkeypatch.setattr(check_tests.shutil, "which", find)
+    monkeypatch.setattr(unittest.TestLoader, "loadTestsFromNames", load)
+    monkeypatch.setattr(unittest.TextTestRunner, "run", run)
+    assert check_tests.main() == 0
+    assert os.environ == original_environment
+    assert check_tests.tempfile.tempdir == original_tempdir
+
+
+def test_focused_suite_restores_caller_environment_after_runner_error(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path / "caller-home"))
+    monkeypatch.setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/caller/session")
+    monkeypatch.setattr(check_tests.tempfile, "tempdir", str(tmp_path))
+    original_environment = os.environ.copy()
+    original_tempdir = check_tests.tempfile.tempdir
+
+    monkeypatch.setattr(check_tests.shutil, "which", lambda _tool: "/fake")
+    monkeypatch.setattr(
+        unittest.TestLoader,
+        "loadTestsFromNames",
+        lambda _self, _names: unittest.TestSuite(),
+    )
+
+    def fail(_self: unittest.TextTestRunner, _suite: unittest.TestSuite) -> unittest.TestResult:
+        assert "DBUS_SESSION_BUS_ADDRESS" not in os.environ
+        raise RuntimeError("fixture runner failure")
+
+    monkeypatch.setattr(unittest.TextTestRunner, "run", fail)
+    with pytest.raises(RuntimeError, match="fixture runner failure"):
+        check_tests.main()
+    assert os.environ == original_environment
+    assert check_tests.tempfile.tempdir == original_tempdir
 
 
 def test_downstream_dkms_helper_and_recipe_declare_compiler_prerequisites() -> None:

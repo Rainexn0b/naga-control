@@ -131,7 +131,7 @@ def test_plus_pkgver_is_valid_grammar_but_fixed_guard_needs_deliberate_review(
     path = fake.remote / "pin.conf"
     path.write_text(
         path.read_text().replace(
-            'OPENRAZER_PKGVER="3.12.1.pr2904.fix2"', 'OPENRAZER_PKGVER="3.12.1.pr2904.fix2+fixture"'
+            'OPENRAZER_PKGVER="3.12.1.pr2904.fix3"', 'OPENRAZER_PKGVER="3.12.1.pr2904.fix3+fixture"'
         )
     )
     assert read_pin(path)["OPENRAZER_PKGVER"].endswith("+fixture")

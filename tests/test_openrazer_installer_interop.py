@@ -7,7 +7,14 @@ import pytest
 
 from buildpython.openrazer_packages.pin import read_pin
 from buildpython.openrazer_packages.validation import validate_packages
-from tests.openrazer_installer_fakes import NAMES, ROLES, TAG, harness, operation_name
+from tests.openrazer_installer_fakes import (
+    HISTORICAL_SOURCE,
+    NAMES,
+    ROLES,
+    TAG,
+    harness,
+    operation_name,
+)
 from tests.release_assets_fakes import checksums, package_members, write_archive
 
 
@@ -24,6 +31,7 @@ from tests.release_assets_fakes import checksums, package_members, write_archive
         "control-path",
         "duplicate",
         "stamp-crlf",
+        "historical-same-version-stamp",
     ],
 )
 def test_install_and_release_validation_agree_on_real_fixture_archives(
@@ -59,6 +67,15 @@ def test_install_and_release_validation_agree_on_real_fixture_archives(
                 members[f"usr/share/doc/{role}/source-commit"] = (
                     pin["OPENRAZER_COMMIT"] + "\r\n"
                 ).encode()
+            elif problem == "historical-same-version-stamp":
+                members[f"usr/share/doc/{role}/source-commit"] = (HISTORICAL_SOURCE + "\n").encode()
+                assert members[".PKGINFO"].split(b"pkgver = ")[1].splitlines()[0] == (
+                    f"{pin['OPENRAZER_PKGVER']}-{pin['OPENRAZER_PKGREL']}".encode()
+                )
+                assert (
+                    members[f"usr/share/doc/{role}/source-commit"]
+                    != (pin["OPENRAZER_COMMIT"] + "\n").encode()
+                )
         if problem == "prefixed":
             members = {"./" + name: data for name, data in members.items()}
             members["./usr/"] = b""

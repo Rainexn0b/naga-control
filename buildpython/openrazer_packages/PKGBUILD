@@ -8,7 +8,7 @@ _pin=$(python "$startdir/pin.py" --pin "$startdir/pin.conf" --shell) || return 1
 eval "$_pin"
 pkgver=$OPENRAZER_PKGVER
 pkgrel=$OPENRAZER_PKGREL
-pkgdesc='OpenRazer canonical PR 2904 derivative with Naga recovery and lifetime fixes'
+pkgdesc='OpenRazer canonical PR 2904 derivative with Naga recovery, lifetime, and serial-collision fixes'
 arch=('any')
 url="https://github.com/$OPENRAZER_FORK_REPO"
 license=('GPL-2.0-or-later')

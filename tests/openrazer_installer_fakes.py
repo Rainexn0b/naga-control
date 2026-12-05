@@ -14,9 +14,10 @@ from tests.installer_command_fakes import FAKE
 from tests.session_installer_fakes import FAKE_DBUS, FAKE_SLEEP
 
 ROOT = Path(__file__).resolve().parents[1]
-PIN = "26b0eeb5ed70d638fa3528851adcd5e58369a7f5"
-VERSION = "3.12.1.pr2904.fix2-1"
-TAG = "v0.4.0"
+PIN = "6af8abdce9fae433e53ac187615263b43a54e525"
+HISTORICAL_SOURCE = "571c9ae3544e411dcdc9bab6a2780b1c66e4f5b3"
+VERSION = "3.12.1.pr2904.fix3-1"
+TAG = "v0.6.0"
 ROLES = ("openrazer-driver-dkms-local", "openrazer-daemon-local", "python-openrazer-local")
 NAMES = tuple(f"{role}-{VERSION}-any.pkg.tar.zst" for role in ROLES)
 
@@ -119,7 +120,7 @@ def harness(tmp_path: Path) -> InstallerHarness:
     (remote / "pin.conf").write_text(
         f'OPENRAZER_FORK_REPO="Rainexn0b/openrazer"\nOPENRAZER_COMMIT="{PIN}"\n'
         'OPENRAZER_BRANCH="naga-v3-pro-compat"\n'
-        'OPENRAZER_PKGVER="3.12.1.pr2904.fix2"\nOPENRAZER_PKGREL="1"\n'
+        'OPENRAZER_PKGVER="3.12.1.pr2904.fix3"\nOPENRAZER_PKGREL="1"\n'
     )
     state: dict[str, object] = {
         "installed": {},

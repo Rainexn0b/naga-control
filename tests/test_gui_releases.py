@@ -141,6 +141,13 @@ def test_final_rc_dev_ordering() -> None:
     assert latest_release((candidates[2], candidates[0])) is None
 
 
+def test_gui_honors_server_prerelease_flag_for_opt_in_patch_train() -> None:
+    candidates = parse_releases([entry("v0.5.1"), entry("v0.6.0", prerelease=True)])
+
+    assert latest_release(candidates) == candidates[0]
+    assert latest_release(candidates, include_prereleases=True) == candidates[1]
+
+
 @pytest.mark.parametrize("reverse", [False, True])
 def test_stable_flag_wins_equal_versions(reverse: bool) -> None:
     candidates = parse_releases([entry("v0.4.0", prerelease=True), entry("0.4.0")])

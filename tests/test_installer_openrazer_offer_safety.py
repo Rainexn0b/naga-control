@@ -24,7 +24,14 @@ from tests.installer_openrazer_offer_fakes import (
     stage_native_helper_local,
     write_os,
 )
-from tests.openrazer_installer_fakes import PIN, ROLES, TAG, VERSION, InstallerHarness
+from tests.openrazer_installer_fakes import (
+    HISTORICAL_SOURCE,
+    PIN,
+    ROLES,
+    TAG,
+    VERSION,
+    InstallerHarness,
+)
 
 
 def _arch_present(
@@ -68,6 +75,25 @@ def test_client_only_source_discovery_never_offered(tmp_path: Path) -> None:
     result, commands = fake.run("--version", TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "leaving it unchanged" in result.stdout
+    assert not any(c[:2] == ["sudo", "pacman"] for c in commands)
+    assert_private_cleanup(fake)
+
+
+def test_same_version_historical_source_is_not_automatically_replaced(
+    tmp_path: Path,
+) -> None:
+    fake, script = offer_harness(tmp_path)
+    write_os(fake, ARCH_OS)
+    fake.configure(
+        installed=dict.fromkeys(ROLES, VERSION),
+        stamps=dict.fromkeys(ROLES, HISTORICAL_SOURCE),
+        python_client=True,
+        python_daemon=True,
+    )
+    result, commands = fake.run("--version", TAG, script=script)
+    assert result.returncode == 0, result.stderr
+    assert "Existing OpenRazer installation detected; leaving it unchanged" in result.stdout
+    assert "Install experimental pinned OpenRazer" not in result.stdout
     assert not any(c[:2] == ["sudo", "pacman"] for c in commands)
     assert_private_cleanup(fake)
 

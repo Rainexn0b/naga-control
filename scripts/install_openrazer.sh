@@ -7,8 +7,8 @@ HOME="${HOME%/}"
 
 REPO="Rainexn0b/naga-control"
 VERSION="${NAGA_CONTROL_VERSION:-}"
-SOURCE_COMMIT="26b0eeb5ed70d638fa3528851adcd5e58369a7f5"
-PACKAGE_VERSION="3.12.1.pr2904.fix2-1"
+SOURCE_COMMIT="6af8abdce9fae433e53ac187615263b43a54e525"
+PACKAGE_VERSION="3.12.1.pr2904.fix3-1"
 PACKAGES=(openrazer-driver-dkms-local openrazer-daemon-local python-openrazer-local)
 INSTALL=0
 YES=0
@@ -190,8 +190,8 @@ root = pathlib.Path(directory)
 roles = ("openrazer-driver-dkms-local", "openrazer-daemon-local", "python-openrazer-local")
 expected = {
     "OPENRAZER_FORK_REPO": "Rainexn0b/openrazer",
-    "OPENRAZER_COMMIT": "26b0eeb5ed70d638fa3528851adcd5e58369a7f5",
-    "OPENRAZER_PKGVER": "3.12.1.pr2904.fix2",
+    "OPENRAZER_COMMIT": "6af8abdce9fae433e53ac187615263b43a54e525",
+    "OPENRAZER_PKGVER": "3.12.1.pr2904.fix3",
     "OPENRAZER_PKGREL": "1",
 }
 pin_fields = {

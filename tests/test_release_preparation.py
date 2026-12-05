@@ -269,6 +269,30 @@ def test_latest_promotion_uses_published_stable_versions(
     assert (tmp_path / "outputs").read_text().endswith(f"latest={latest}\n")
 
 
+@pytest.mark.parametrize(
+    ("version", "published", "prerelease", "latest"),
+    [
+        ("0.6.0", "v0.5.1\nv0.6.4\n", "true", "false"),
+        ("0.6.4", "v0.5.1\n", "true", "false"),
+        ("0.7.0", "v0.5.1\nv0.6.0\nv0.6.4\n", "false", "true"),
+        ("0.5.1", "v0.5.0\n", "false", "true"),
+        ("1!0.6.0", "", "false", "true"),
+    ],
+)
+def test_opt_in_06_release_metadata_and_stable_promotion(
+    tmp_path: Path, version: str, published: str, prerelease: str, latest: str
+) -> None:
+    write_project(tmp_path, version, f"## [{version}] - 2026-10-03\nChanges.\n")
+    tags = tmp_path / "published-tags.txt"
+    tags.write_text(published, encoding="utf-8")
+
+    release.main([*arguments(tmp_path, f"v{version}"), "--published-tags", str(tags)])
+
+    assert (tmp_path / "outputs").read_text() == (
+        f"version={version}\nprerelease={prerelease}\nlatest={latest}\n"
+    )
+
+
 def test_missing_published_tags_file_fails_without_output(tmp_path: Path) -> None:
     write_project(tmp_path, "0.3.0", "## [0.3.0] - 2026-10-03\nChanges.\n")
     with pytest.raises(SystemExit) as caught:

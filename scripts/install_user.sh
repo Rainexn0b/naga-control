@@ -1927,9 +1927,9 @@ else
     if [ "$OFFER_STATUS" = "arch-absent" ]; then
       if [ -t 0 ]; then
         log "OpenRazer backend absent: no installed packages or host imports detected"
-        log "Experimental Arch setup offers pinned cohort 3.12.1.pr2904.fix2-1 from 26b0eeb5ed70d638fa3528851adcd5e58369a7f5 (sudo pacman -U, separate group consent, reboot/re-login required)"
+        log "Experimental Arch setup offers pinned cohort 3.12.1.pr2904.fix3-1 from 6af8abdce9fae433e53ac187615263b43a54e525 (sudo pacman -U, separate group consent, reboot/re-login required)"
         answer=""
-        read -r -p "Install experimental pinned OpenRazer 3.12.1.pr2904.fix2-1 via sudo pacman -U (driver/daemon/client) with separate openrazer group consent and reboot/re-login required? [y/N] " answer || true
+        read -r -p "Install experimental pinned OpenRazer 3.12.1.pr2904.fix3-1 via sudo pacman -U (driver/daemon/client) with separate openrazer group consent and reboot/re-login required? [y/N] " answer || true
         case "$answer" in
           [yY]|[yY][eE][sS])
             INSTALL_OPENRAZER=1

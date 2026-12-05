@@ -61,15 +61,23 @@ def project_version(project_root: Path) -> Version:
         return Version(tomllib.load(source)["project"]["version"])
 
 
+def is_prerelease_version(version: Version) -> bool:
+    return (
+        version.is_prerelease
+        or version.is_devrelease
+        or (version.epoch == 0 and version.release[:2] == (0, 6))
+    )
+
+
 def promotion(version: Version, published_tags: Sequence[str]) -> tuple[bool, bool]:
-    prerelease = version.is_prerelease or version.is_devrelease
+    prerelease = is_prerelease_version(version)
     latest = not prerelease
     for tag in published_tags:
         try:
             published = Version(tag.strip())
         except InvalidVersion:
             continue
-        if not (published.is_prerelease or published.is_devrelease) and published > version:
+        if not is_prerelease_version(published) and published > version:
             latest = False
     return prerelease, latest
 
@@ -164,7 +172,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if tag is None:
             raise ValueError("A release tag is required unless --validation-only is used")
         version, notes = prepare_release(tag, args.project_root)
-        prerelease = version.is_prerelease or version.is_devrelease
+        prerelease = is_prerelease_version(version)
         latest = False
         if args.published_tags is not None:
             prerelease, latest = promotion(

@@ -1,13 +1,18 @@
 # Pinned OpenRazer Arch Packages
 
-`pin.conf` is the canonical data-only pin for builds, validation and generated
-release prerequisites. The authorized source is `Rainexn0b/openrazer` commit
-`26b0eeb5ed70d638fa3528851adcd5e58369a7f5`, branch `naga-v3-pro-compat`, tagged
-`naga-v3-pro-compat-v1`, and packaged as `3.12.1.pr2904.fix2-1`. The branch was
-formerly `test-pr-2904-edualb`; renaming it does not change the commit or package
-versions. The tag is a source-baseline label, not an additional pin field;
-builds still use the full commit SHA. Parsing rejects unknown/duplicate fields
-and shell expansion before any environment export; do not manually `source pin.conf`.
+`pin.conf` is the canonical data-only pin for the Arch package build and its
+validation. The exact source is `Rainexn0b/openrazer` commit
+`6af8abdce9fae433e53ac187615263b43a54e525` on branch
+`naga-v3-pro-compat`, packaged as `3.12.1.pr2904.fix3-1`. The earlier
+`naga-v3-pro-compat-v1` tag identifies the prior fix2 baseline; it is not the
+source pin for this build. The branch was formerly `test-pr-2904-edualb`;
+renaming it does not change commit history. The full commit SHA is authoritative.
+Parsing rejects unknown/duplicate fields and shell expansion before any
+environment export; do not manually `source pin.conf`.
+
+This is the package-build/validation phase only. Coordinated installer-helper
+and native release-consumer updates are pending in a later wave; this pin change
+does not claim a complete install path, releasable package assets, or publication.
 The recipe checks the exact Git HEAD before the known Arch group-name transform.
 
 The recipe and helpers originated in the fork's `packaging/arch-canonical/`.
@@ -35,9 +40,17 @@ python scripts/validate_release_assets.py buildpython/openrazer_packages \
   --packages-only --create-checksums --check-imports
 ```
 
-`check()` requires both `cc` and `clang`. All 55 pinned focused tests must run
-successfully with **zero skips**. A count change requires deliberate review,
-not a claim that a partially skipped suite passed. No daemon is started.
+`check()` requires both `cc` and `clang`. These nine pinned suites must run
+successfully: `daemon.tests.test_daemon_hotplug`,
+`daemon.tests.test_mouse_monitor`, `daemon.tests.test_keyboard_probe`,
+`daemon.tests.test_mouse_activity`, `daemon.tests.test_mouse_scroll_wheel`,
+`pylib.tests.test_mouse_scroll_mode`, `daemon.tests.test_serial_identity`,
+`daemon.tests.test_serial_handover`, and `daemon.tests.test_serial_dbus`.
+Exactly 81 tests must pass with **zero skips**. A count change requires
+deliberate review, not a claim that a partially skipped suite passed. Tests use
+a private `HOME`, XDG directories, `TMPDIR`, and serial-D-Bus fixture root; all
+inherited `DBUS_*` variables are cleared during execution. The D-Bus regression
+starts only its own private test bus. No daemon or hardware is started.
 
 The three `*-local` packages must have exactly the canonical version, source
 stamp at `usr/share/doc/<pkgname>/source-commit`, and `.BUILDINFO`. Daemon-to-driver
@@ -95,7 +108,7 @@ A reboot is the conservative activation option. Coordinate daemon restart and
 driver reload, and compare loaded module versions with installed modules.
 Reloading udev rules alone may not restore permissions on existing attributes.
 
-Long-term physical acceptance for **this exact fix2 pin** remains outstanding:
+Long-term physical acceptance for **this exact fix3 pin** remains outstanding:
 natural idle/wake without daemon restarts, F17 down/up delivery, receiver
 reconnect, and responsive pointer/dock behavior, on one supported transport
 (`1532:00E7` or `1532:00E8`) at a time. Older baseline evidence, fake tests,

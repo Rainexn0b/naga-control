@@ -4,7 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from tests.openrazer_installer_fakes import NAMES, PIN, ROLES, TAG, harness, operation_name
+from tests.openrazer_installer_fakes import (
+    HISTORICAL_SOURCE,
+    NAMES,
+    PIN,
+    ROLES,
+    TAG,
+    VERSION,
+    harness,
+    operation_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -29,6 +38,7 @@ def test_entire_manifest_validated_before_package_download_or_sudo(
     fake = harness(tmp_path)
     manifest = fake.remote / "openrazer-arch-packages.sha256"
     rows = manifest.read_text().splitlines()
+    original_rows = rows.copy()
     if problem == "missing":
         rows.pop()
     elif problem == "extra":
@@ -36,7 +46,8 @@ def test_entire_manifest_validated_before_package_download_or_sudo(
     elif problem == "duplicate":
         rows[1] = rows[0]
     elif problem == "mixed-version":
-        rows[1] = rows[1].replace("fix2", "fix1")
+        rows[1] = rows[1].replace("fix3", "fix1")
+        assert rows[1] != original_rows[1]
     elif problem == "bad-digest":
         rows[0] = "z" + rows[0][1:]
     elif problem == "uppercase-digest":
@@ -121,6 +132,7 @@ def test_pin_is_validated_data_never_executed(tmp_path: Path, problem: str) -> N
         "version",
         "arch",
         "stamp",
+        "historical-same-version-stamp",
         "missing-stamp",
         "duplicate-member",
         "duplicate-name",
@@ -137,11 +149,16 @@ def test_invalid_archive_metadata_blocks_sudo(tmp_path: Path, problem: str) -> N
     if problem == "name":
         item["pkginfo"] = item["pkginfo"].replace(ROLES[1], "wrong-package")
     elif problem == "version":
-        item["pkginfo"] = item["pkginfo"].replace("fix2", "fix1")
+        item["pkginfo"] = item["pkginfo"].replace("fix3", "fix1")
+        assert f"pkgver = {VERSION}" not in item["pkginfo"]
     elif problem == "arch":
         item["pkginfo"] = item["pkginfo"].replace("arch = any", "arch = x86_64")
     elif problem == "stamp":
         item["stamp"] = "a" * 40 + "\n"
+    elif problem == "historical-same-version-stamp":
+        item["stamp"] = HISTORICAL_SOURCE + "\n"
+        assert f"pkgver = {VERSION}" in item["pkginfo"]
+        assert item["stamp"] != PIN + "\n"
     elif problem == "missing-stamp":
         item["members"].remove(f"usr/share/doc/{ROLES[1]}/source-commit")
     elif problem == "duplicate-member":

@@ -155,18 +155,23 @@ def test_failed_release_read_is_not_absent(prepared: tuple[Path, Path, Path]) ->
 
 
 @pytest.mark.parametrize(
-    ("version", "previous", "latest", "prerelease"),
+    ("version", "previous", "previous_prerelease", "latest", "prerelease"),
     [
-        ("0.4.0", "v0.5.0", False, False),
-        ("0.4.0", "v0.3.0", True, False),
-        ("0.4.0", "v0.5.0rc1", True, False),
-        ("0.4.0rc1", "v0.3.0", False, True),
+        ("0.4.0", "v0.5.0", False, False, False),
+        ("0.4.0", "v0.3.0", False, True, False),
+        ("0.4.0", "v0.5.0rc1", True, True, False),
+        ("0.4.0rc1", "v0.3.0", False, False, True),
+        ("0.6.0", "v0.5.1", False, False, True),
+        ("0.6.4", "v0.5.1", False, False, True),
+        ("0.7.0", "v0.6.4", True, True, False),
+        ("0.5.1", "v0.4.0", False, True, False),
     ],
 )
 def test_publisher_preserves_latest_and_prerelease_promotion_policy(
     prepared: tuple[Path, Path, Path],
     version: str,
     previous: str,
+    previous_prerelease: bool,
     latest: bool,
     prerelease: bool,
 ) -> None:
@@ -175,7 +180,7 @@ def test_publisher_preserves_latest_and_prerelease_promotion_policy(
     tag = f"v{version}"
     notes.write_text(prepare_release(tag, project)[1])
     fake = FakeGh(tag, None)
-    fake.previous = [{"tag_name": previous, "draft": False, "prerelease": "rc" in previous}]
+    fake.previous = [{"tag_name": previous, "draft": False, "prerelease": previous_prerelease}]
     publish(prepared, fake, tag=tag)
     edit = next(command for command in fake.commands if command[:2] == ["release", "edit"])
     assert f"--latest={str(latest).lower()}" in edit

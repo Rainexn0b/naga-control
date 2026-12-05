@@ -6,7 +6,15 @@ from pathlib import Path
 
 import pytest
 
-from tests.openrazer_installer_fakes import PIN, ROLES, TAG, VERSION, harness, operation_name
+from tests.openrazer_installer_fakes import (
+    HISTORICAL_SOURCE,
+    PIN,
+    ROLES,
+    TAG,
+    VERSION,
+    harness,
+    operation_name,
+)
 
 
 @pytest.mark.parametrize(
@@ -41,7 +49,10 @@ def test_upstream_package_inventory_is_unverified_not_absent(tmp_path: Path) -> 
     assert not any(command[0] in {"curl", "sudo", "systemctl"} for command in commands)
 
 
-@pytest.mark.parametrize("cohort", ["older", "partial", "mixed", "unstamped", "other-source"])
+@pytest.mark.parametrize(
+    "cohort",
+    ["older", "partial", "mixed", "unstamped", "historical-same-version-source"],
+)
 def test_other_cohorts_are_honestly_unverified(tmp_path: Path, cohort: str) -> None:
     fake = harness(tmp_path)
     versions = dict.fromkeys(ROLES, VERSION)
@@ -54,8 +65,10 @@ def test_other_cohorts_are_honestly_unverified(tmp_path: Path, cohort: str) -> N
         versions[ROLES[0]] = "3.12.1.pr2904.fix1-1"
     elif cohort == "unstamped":
         stamps = {}
-    else:
-        stamps[ROLES[1]] = "a" * 40
+    elif cohort == "historical-same-version-source":
+        stamps[ROLES[1]] = HISTORICAL_SOURCE
+        assert versions == dict.fromkeys(ROLES, VERSION)
+        assert stamps[ROLES[1]] != PIN
     fake.configure(installed=versions, stamps=stamps)
     result, _ = fake.run("--check")
     assert result.returncode == 0, result.stderr
