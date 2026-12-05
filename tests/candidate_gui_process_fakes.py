@@ -61,6 +61,11 @@ class GuiBus(StartupBus):
         return self.client.get_proxy_object(name, path, introspection)
 
 
+def set_fake_session_uid(bus: GuiBus, uid: int) -> None:
+    bus.credential_uid = uid
+    bus.broker_uid = uid
+
+
 class StaticCalls(LocalCalls):
     """Static fake service for real GUI worker tests; no service loop to adopt."""
 

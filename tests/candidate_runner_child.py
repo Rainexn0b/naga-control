@@ -10,6 +10,7 @@ from collections.abc import Callable
 from types import SimpleNamespace
 
 import pytest
+from candidate_gui_process_fakes import set_fake_session_uid
 from candidate_lifecycle_fakes import FakeReaderLoop, FakeUsbMonitor
 from candidate_process_fakes import NativeGui, ServiceHarness
 from candidate_route_fakes import Factories
@@ -318,6 +319,7 @@ def main() -> None:
                 return factory
 
             patch.setattr(gui_module, "CandidateNativeBuses", gui_native)
+            factory.on_open = lambda bus: set_fake_session_uid(bus, os.getuid())
             factory.lifetime.block_close = scenario in {"closing", "fail", "quit"}
             if scenario == "fail":
                 factory.lifetime.error = OSError("synthetic test-owned GUI cleanup failure")

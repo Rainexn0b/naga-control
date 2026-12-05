@@ -5,14 +5,36 @@ import signal
 import time
 
 import pytest
+from candidate_gui_process_fakes import GuiFactory, set_fake_session_uid
 from candidate_runner_subprocess import Child
 from candidate_startup_fakes import ADDRESS
+from candidate_startup_fakes import candidate_process as candidate_process
+
+from naga_control.ipc import candidate_preflight
+from naga_control.ipc.candidate_gui_bus import CandidateGuiBuses
 
 
 @pytest.fixture(autouse=True)
 def unprivileged_only() -> None:
     if os.getuid() == 0:
         pytest.skip("candidate process admission deliberately rejects root")
+
+
+@pytest.mark.asyncio
+async def test_fake_gui_bus_accepts_synthetic_non_1000_session_uid(
+    candidate_process: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    uid = 1731
+    monkeypatch.setattr(candidate_preflight.os, "getresuid", lambda: (uid, uid, uid))
+    factory = GuiFactory()
+    factory.on_open = lambda bus: set_fake_session_uid(bus, uid)
+    session = candidate_preflight.candidate_process_preflight(ADDRESS)
+    buses = CandidateGuiBuses(session, connect=factory.connect)
+    try:
+        await buses.open()
+        assert factory.buses[0].credential_uid == factory.buses[0].broker_uid == uid
+    finally:
+        await buses.close()
 
 
 @pytest.mark.parametrize("kind", ["service", "gui"])
