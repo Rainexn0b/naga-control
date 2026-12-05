@@ -29,6 +29,8 @@ _KEYS: dict[int, str] = {
     Qt.Key.Key_End: "end",
     Qt.Key.Key_PageUp: "page_up",
     Qt.Key.Key_PageDown: "page_down",
+    Qt.Key.Key_Comma: "comma",
+    Qt.Key.Key_Period: "dot",
 }
 _MODIFIER_KEYS: dict[int, str] = {
     Qt.Key.Key_Control: "left_ctrl",

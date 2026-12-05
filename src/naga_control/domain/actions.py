@@ -63,6 +63,8 @@ OUTPUT_KEY_TOKENS: frozenset[str] = MODIFIER_KEYS | frozenset(
         "end",
         "page_up",
         "page_down",
+        "comma",
+        "dot",
         *(f"f{number}" for number in range(1, 13)),
         *(f"kp_{digit}" for digit in range(10)),
         "kp_dot",
