@@ -560,6 +560,14 @@ offer_native_family() {
     *) return 1 ;;
   esac
 }
+# v0.6.x names the fix3 Arch cohort; do not present the older fix2 native
+# build as a matching prerequisite until a native fix3 route is reviewed.
+native_cohort_matches_release() {
+  case "$VERSION" in
+    v0.6.*) return 1 ;;
+    *) return 0 ;;
+  esac
+}
 # Eligible for an automatic native offer: exact ID plus live manager and
 # system Python capabilities. Read-only, no package changes.
 offer_native_eligible() {
@@ -1849,6 +1857,8 @@ if [ "$INSTALL_OPENRAZER" -eq 1 ]; then
     bash "$OPENRAZER_INSTALLER" "${HELPER_BASE_ARGS[@]}" --preflight 9>&- \
       || die "OpenRazer prerequisite preflight failed; Naga unchanged; opt-in requires a helper supporting --preflight (no legacy fallback)"
   elif offer_native_family; then
+    native_cohort_matches_release \
+      || die "native OpenRazer fix2-1 does not match $VERSION's fix3 prerequisite; native setup remains manual; Naga unchanged"
     if ! offer_native_eligible; then
       die "explicit OpenRazer setup unsupported on this host ($OFFER_ID); only experimental Arch/pacman and named Ubuntu/Debian, Fedora, openSUSE Leap/Tumbleweed are supported; Naga unchanged"
     fi
@@ -1903,6 +1913,8 @@ else
       else
         OFFER_STATUS="unknown"
       fi
+    elif offer_native_family && ! native_cohort_matches_release; then
+      OFFER_STATUS="native-cohort-mismatch"
     elif offer_native_eligible; then
       offer_native_check_inventory
       if [ "$OFFER_NATIVE_INVENTORY" = "absent" ]; then
@@ -1975,6 +1987,9 @@ else
         log "app-only install: OpenRazer packages, group, and daemon are unchanged"
         log "OpenRazer is not installed; hardware prerequisites still missing. Rerun with --install-openrazer on named Ubuntu/Debian, Fedora, openSUSE Leap/Tumbleweed for consented local build, on experimental Arch/pacman for prebuilt setup, or follow the manual matching-source route for other distributions. See docs/release-notes.md#required-openrazer. Installer success does not establish hardware readiness."
       fi
+    elif [ "$OFFER_STATUS" = "native-cohort-mismatch" ]; then
+      log "app-only install: OpenRazer packages, group, and daemon are unchanged"
+      log "Native setup not offered for $VERSION: available native fix2-1 does not match the fix3 prerequisite; use a manually validated matching cohort. Installer success does not establish hardware readiness."
     elif [ "$OFFER_STATUS" = "present" ]; then
       log "app-only install: OpenRazer packages, group, and daemon are unchanged"
       log "Existing OpenRazer installation detected; leaving it unchanged (no automatic replacement). Presence alone does not prove hardware readiness. For reviewed reinstall use --install-openrazer only on Arch; on named native families an existing backend needs manual matching-cohort migration; see docs/release-notes.md#required-openrazer."

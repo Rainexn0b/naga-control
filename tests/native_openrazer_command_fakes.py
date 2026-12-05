@@ -101,16 +101,16 @@ elif name == "curl":
                 link.type = tarfile.SYMTYPE
                 link.linkname = "/etc/passwd"
                 tar.addfile(link)
-        elif kind == "missing-native":
+        elif kind in ("missing-native", "missing-native-pin"):
+            missing_member = f"/openrazer_native/{'pin.conf' if kind.endswith('-pin') else '__main__.py'}"
             with tarfile.open(fixture, "r:gz") as tar:
                 members = {m.name: tar.extractfile(m).read() for m in tar.getmembers() if m.isfile()}
             with tarfile.open(target, "w:gz") as tar:
                 for arcname, data in members.items():
-                    if arcname.endswith("/openrazer_native/__main__.py"):
+                    if arcname.endswith(missing_member):
                         continue
                     info = tarfile.TarInfo(arcname)
                     info.size = len(data)
-                    info.mode = 0o644
                     tar.addfile(info, io.BytesIO(data))
         else:
             target.write_text("unsafe\n")

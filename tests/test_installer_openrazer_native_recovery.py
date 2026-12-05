@@ -20,7 +20,8 @@ from tests.installer_openrazer_offer_fakes import (
     stage_native_helper_remote,
     write_os,
 )
-from tests.openrazer_installer_fakes import TAG
+
+NATIVE_TAG = "v0.5.1"
 
 
 def test_successful_native_enables_only_and_keeps_profiles(tmp_path: Path) -> None:
@@ -34,7 +35,7 @@ def test_successful_native_enables_only_and_keeps_profiles(tmp_path: Path) -> No
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -45,7 +46,7 @@ def test_successful_native_enables_only_and_keeps_profiles(tmp_path: Path) -> No
     assert ["systemctl", "--user", "enable", "naga-control.service"] in commands
     assert not any("--now" in c for c in commands)
     assert profile.read_text() == "user profile untouched\n"
-    assert stamp(fake).read_text() == TAG + "\n"
+    assert stamp(fake).read_text() == NATIVE_TAG + "\n"
     assert installed_image(fake).read_bytes() == (fake.remote / ASSET).read_bytes()
     assert_private_cleanup(fake)
 
@@ -60,7 +61,7 @@ def test_native_preflight_failure_leaves_naga_unchanged(tmp_path: Path) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -81,7 +82,7 @@ def test_native_explicit_preflight_failure_before_stop(tmp_path: Path) -> None:
     stage_native_helper_local(fake, script)
     fake.configure(helper_preflight_failure=1)
     result, commands = fake.run(
-        "--version", TAG, "--install-openrazer", "--restart-service", script=script
+        "--version", NATIVE_TAG, "--install-openrazer", "--restart-service", script=script
     )
     assert result.returncode != 0
     assert "OpenRazer prerequisite preflight failed" in result.stderr
@@ -100,7 +101,7 @@ def test_native_install_failure_verified_stays_stopped(tmp_path: Path) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -121,7 +122,7 @@ def test_native_install_failure_unverified_keeps_quarantine(tmp_path: Path) -> N
     try:
         os.write(master, b"y\n")
         result, _commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -143,7 +144,7 @@ def test_native_phase_order_preflight_stop_install(tmp_path: Path) -> None:
         os.write(master, b"y\n")
         result, commands = fake.run(
             "--version",
-            TAG,
+            NATIVE_TAG,
             "--install-openrazer",
             "--restart-service",
             script=script,
@@ -174,7 +175,7 @@ def test_remote_native_success_uses_sha_code_ref(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)

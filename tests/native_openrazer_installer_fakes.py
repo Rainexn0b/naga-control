@@ -85,13 +85,19 @@ def _write_code_tar(path: Path) -> None:
         "buildpython/openrazer_native/__init__.py": b"",
         "buildpython/openrazer_native/__main__.py": b"# fake entry\n",
         "buildpython/openrazer_native/build.py": b"# fake builder\n",
-        "buildpython/openrazer_packages/pin.py": b"# fake pin\n",
-        "buildpython/openrazer_packages/pin.conf": (
+        "buildpython/openrazer_native/pin.conf": (
             'OPENRAZER_FORK_REPO="Rainexn0b/openrazer"\n'
             f'OPENRAZER_COMMIT="{PIN}"\n'
             'OPENRAZER_BRANCH="naga-v3-pro-compat"\n'
             'OPENRAZER_PKGVER="3.12.1.pr2904.fix2"\nOPENRAZER_PKGREL="1"\n'
         ).encode(),
+        "buildpython/openrazer_packages/pin.py": b"# fake pin\n",
+        "buildpython/openrazer_packages/pin.conf": (
+            b'OPENRAZER_FORK_REPO="Rainexn0b/openrazer"\n'
+            b'OPENRAZER_COMMIT="6af8abdce9fae433e53ac187615263b43a54e525"\n'
+            b'OPENRAZER_BRANCH="naga-v3-pro-compat"\n'
+            b'OPENRAZER_PKGVER="3.12.1.pr2904.fix3"\nOPENRAZER_PKGREL="1"\n'
+        ),
         "buildpython/openrazer_packages/dkms-make": b"# fake dkms\n",
     }
     with tarfile.open(path, "w:gz") as tar:

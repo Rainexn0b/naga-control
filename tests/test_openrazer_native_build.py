@@ -322,3 +322,36 @@ def test_expected_filenames_and_rpm_spec(tmp_path: Path) -> None:
     assert "getent group openrazer" in spec and "$1" in spec
     assert "systemctl" not in spec and "udevadm" not in spec
     _ = sys.version_info
+
+
+def test_cli_defaults_to_native_fix2_pin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    observed: dict[str, Path] = {}
+
+    def _capture(
+        family: str,
+        source: Path,
+        output: Path,
+        pin_path: Path,
+        euid: int,
+        runner: validation.Runner,
+        byte_runner: validation.ByteRunner,
+    ) -> dict[str, object]:
+        observed["pin"] = pin_path
+        return {"pin": pin_path.as_posix()}
+
+    monkeypatch.setattr(build, "build_native_packages", _capture)
+    result = build.main(
+        [
+            "--family",
+            "debian",
+            "--source",
+            str(tmp_path / "source"),
+            "--output",
+            str(tmp_path / "output"),
+        ]
+    )
+
+    expected = Path(build.__file__).resolve().parent / "pin.conf"
+    assert result == 0
+    assert observed["pin"] == expected
+    assert validation.read_and_check_pin(expected)["OPENRAZER_PKGVER"] == PKGVER

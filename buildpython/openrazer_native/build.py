@@ -343,7 +343,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--pin", required=False, type=Path, default=None)
     args = parser.parse_args(argv)
-    default_pin = Path(__file__).resolve().parent.parent / "openrazer_packages" / "pin.conf"
+    default_pin = Path(__file__).resolve().parent / "pin.conf"
     pin_path: Path = args.pin if args.pin is not None else default_pin
     try:
         manifest = build_native_packages(

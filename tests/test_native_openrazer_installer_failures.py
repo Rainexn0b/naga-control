@@ -139,7 +139,16 @@ def test_dead_branch_fetch_fails(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "kind", ["bad-pin", "not-archive", "wrong-root", "dotpath", "link", "missing-native"]
+    "kind",
+    [
+        "bad-pin",
+        "not-archive",
+        "wrong-root",
+        "dotpath",
+        "link",
+        "missing-native",
+        "missing-native-pin",
+    ],
 )
 def test_bad_code_archive_blocks_build(tmp_path: Path, kind: str) -> None:
     fake = harness(tmp_path)

@@ -2,6 +2,7 @@
 
 import os
 import pty
+import shutil
 import subprocess
 import sys
 from collections.abc import Callable
@@ -25,6 +26,23 @@ def _debian(fake: InstallerHarness) -> None:
     write_os(fake, DEBIAN_OS)
 
 
+def _stage_local_checkout(fake: InstallerHarness) -> Path:
+    source_root = Path(__file__).resolve().parents[1]
+    project = fake.root
+    scripts = project / "scripts"
+    scripts.mkdir()
+    helper = fake.stage_native(scripts / "install_openrazer_native.sh")
+    for package in ("openrazer_native", "openrazer_packages"):
+        source = source_root / "buildpython" / package
+        destination = project / "buildpython" / package
+        destination.mkdir(parents=True, exist_ok=True)
+        for item in source.iterdir():
+            if item.is_file() and (item.suffix == ".py" or item.name in {"pin.conf", "dkms-make"}):
+                shutil.copyfile(item, destination / item.name)
+    (project / "buildpython/__init__.py").write_text("", encoding="ascii")
+    return helper
+
+
 def _fedora(fake: InstallerHarness) -> None:
     write_os(fake, FEDORA_OS)
     fake.configure(kernel="6.10.5-1.fc42.x86_64")
@@ -44,12 +62,12 @@ def _leap(fake: InstallerHarness) -> None:
 
 
 def _run_yes_with_prereq(
-    fake: InstallerHarness, *args: str
+    fake: InstallerHarness, *args: str, script: Path | None = None
 ) -> tuple[subprocess.CompletedProcess[str], list[list[str]]]:
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        return fake.run(*args, input_fd=slave)
+        return fake.run(*args, input_fd=slave, script=script)
     finally:
         os.close(master)
         os.close(slave)
@@ -94,6 +112,12 @@ def test_positives_build_and_install_one_transaction(
     assert ["systemctl", "--user", "daemon-reload"] in commands
     assert ["systemctl", "--user", "enable", "openrazer-daemon.service"] in commands
     assert not any("--now" in c or "restart" in c for c in commands)
+    builder_call = next(
+        c for c in commands if c[0] == "system-python3" and any("run_module" in arg for arg in c)
+    )
+    assert builder_call[builder_call.index("--pin") + 1].endswith(
+        "/buildpython/openrazer_native/pin.conf"
+    )
 
 
 def test_headers_omitted_when_tree_present(tmp_path: Path) -> None:
@@ -125,6 +149,29 @@ def test_headers_included_when_tree_missing(tmp_path: Path) -> None:
         if c[:2] == ["sudo", "apt-get"] and not any(p.endswith(".deb") for p in c)
     )
     assert any("linux-headers-6.8.0-52-generic" in p for p in prereq)
+
+
+def test_local_checkout_uses_native_pin_not_arch_pin(tmp_path: Path) -> None:
+    fake = harness(tmp_path)
+    _debian(fake)
+    fake.configure(groups="users openrazer")
+    helper = _stage_local_checkout(fake)
+
+    result, commands = _run_yes_with_prereq(fake, "--family", "debian", "--yes", script=helper)
+
+    assert result.returncode == 0, result.stderr
+    builder_call = next(
+        c for c in commands if c[0] == "system-python3" and any("run_module" in arg for arg in c)
+    )
+    pin_path = builder_call[builder_call.index("--pin") + 1]
+    assert pin_path.endswith("/buildpython/openrazer_native/pin.conf")
+    assert "openrazer_packages/pin.conf" not in pin_path
+    assert not any(
+        "api.github.com/repos/Rainexn0b/naga-control" in arg
+        or "codeload.github.com/Rainexn0b/naga-control" in arg
+        for command in commands
+        for arg in command
+    )
 
 
 def test_wrapper_argv_regression_with_minimal_builder(tmp_path: Path) -> None:

@@ -22,7 +22,7 @@ from tests.installer_openrazer_offer_fakes import (
     stage_native_helper_remote,
     write_os,
 )
-from tests.openrazer_installer_fakes import TAG, InstallerHarness
+from tests.openrazer_installer_fakes import InstallerHarness
 
 FAMILIES = [
     (UBUNTU_OS, "debian"),
@@ -31,6 +31,7 @@ FAMILIES = [
     (LEAP_OS, "opensuse"),
     (TUMBLEWEED_OS, "opensuse"),
 ]
+NATIVE_TAG = "v0.5.1"
 
 
 def _absent(fake: InstallerHarness, os_text: str) -> None:
@@ -42,7 +43,7 @@ def test_native_offer_no_tty_stays_app_only(tmp_path: Path, os_text: str, family
     fake, script = offer_harness(tmp_path)
     _absent(fake, os_text)
     stage_native_helper_local(fake, script)
-    result, commands = fake.run("--version", TAG, script=script)
+    result, commands = fake.run("--version", NATIVE_TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "app-only install" in result.stdout
     assert "OpenRazer is not installed" in result.stdout
@@ -65,7 +66,7 @@ def test_native_offer_decline_stays_app_only(tmp_path: Path, os_text: str, famil
     master, slave = pty.openpty()
     try:
         os.write(master, b"n\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)
@@ -86,7 +87,7 @@ def test_native_offer_accept_calls_family_helper(tmp_path: Path, os_text: str, f
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)
@@ -108,7 +109,7 @@ def test_native_offer_eof_stays_app_only(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     os.close(master)
     try:
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(slave)
     assert result.returncode == 0, result.stderr
@@ -122,7 +123,7 @@ def test_native_hard_skip_skips_all_queries(tmp_path: Path, opt_in: str) -> None
     fake, script = offer_harness(tmp_path)
     _absent(fake, UBUNTU_OS)
     (fake.remote / "install_openrazer_native.sh").write_text(NATIVE_HELPER_OK)
-    args = ["--version", TAG]
+    args = ["--version", NATIVE_TAG]
     if "flag" in opt_in:
         args.append("--install-openrazer")
     fake.environment["NAGA_CONTROL_INSTALL_OPENRAZER"] = "0"
@@ -147,7 +148,7 @@ def test_native_explicit_selects_family_before_stop(tmp_path: Path) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--install-openrazer", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--install-openrazer", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -164,12 +165,32 @@ def test_native_explicit_selects_family_before_stop(tmp_path: Path) -> None:
     assert_private_cleanup(fake)
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_v06_does_not_offer_or_install_native_fix2(tmp_path: Path, explicit: bool) -> None:
+    fake, script = offer_harness(tmp_path)
+    _absent(fake, UBUNTU_OS)
+    args = ["--version", "v0.6.0"]
+    if explicit:
+        args.append("--install-openrazer")
+    result, commands = fake.run(*args, script=script)
+
+    if explicit:
+        assert result.returncode != 0
+        assert "fix2-1 does not match v0.6.0's fix3 prerequisite" in result.stderr
+    else:
+        assert result.returncode == 0, result.stderr
+        assert "Native setup not offered for v0.6.0" in result.stdout
+    assert not any(command[0] == "installer-helper" for command in commands)
+    assert not any(command[0] in {"dpkg-query", "rpm"} for command in commands)
+    assert_private_cleanup(fake)
+
+
 def test_old_leap_python36_blocks_offer(tmp_path: Path) -> None:
     fake, script = offer_harness(tmp_path)
     _absent(fake, LEAP_OS)
     fake.configure(host_python="3.6")
     stage_native_helper_local(fake, script)
-    result, commands = fake.run("--version", TAG, script=script)
+    result, commands = fake.run("--version", NATIVE_TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "app-only install" in result.stdout
     assert "unknown or host not eligible" in result.stdout
@@ -183,7 +204,7 @@ def test_unsupported_ids_never_automate(tmp_path: Path, os_text: str) -> None:
     write_os(fake, os_text)
     fake.configure(installed={}, stamps={}, python_root=False, python_client=False)
     fake.configure(python_daemon=False, dpkg_installed={}, rpm_installed={})
-    result, commands = fake.run("--version", TAG, script=script)
+    result, commands = fake.run("--version", NATIVE_TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "app-only install" in result.stdout
     assert not any(c[0] == "installer-helper" for c in commands)
@@ -205,7 +226,7 @@ def test_native_partial_and_manual_present(tmp_path: Path) -> None:
             stub.chmod(0o755)
         fake.configure(installed={}, stamps={}, python_root=False, python_client=False)
         fake.configure(python_daemon=False, rpm_installed={})
-        result, commands = fake.run("--version", TAG, script=script)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script)
         assert result.returncode == 0, result.stderr
         assert "leaving it unchanged" in result.stdout
         assert not any(c[0] == "installer-helper" for c in commands)
@@ -224,7 +245,7 @@ def test_native_malformed_unknown(tmp_path: Path, kind: str) -> None:
         fake.configure(rpm_malformed="bad row with three columns here")
     else:
         fake.configure(offer_malformed="garbage")
-    result, commands = fake.run("--version", TAG, script=script)
+    result, commands = fake.run("--version", NATIVE_TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "unknown or host not eligible" in result.stdout or "app-only" in result.stdout
     assert not any(c[0] == "installer-helper" for c in commands)
@@ -238,7 +259,7 @@ def test_local_helper_needs_no_api_query(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)
@@ -257,7 +278,7 @@ def test_remote_helper_fetch_uses_sha_not_version(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)
@@ -265,7 +286,7 @@ def test_remote_helper_fetch_uses_sha_not_version(tmp_path: Path) -> None:
     urls = [i for c in commands if c[0] == "curl" for i in c if "https:" in i]
     assert any("api.github.com" in u and "/commits/main" in u for u in urls)
     assert any(("b" * 40) + "/scripts/install_openrazer_native.sh" in u for u in urls)
-    assert not any(TAG + "/scripts/install_openrazer_native.sh" in u for u in urls)
+    assert not any(NATIVE_TAG + "/scripts/install_openrazer_native.sh" in u for u in urls)
     helpers = [c for c in commands if c[0] == "installer-helper"]
     assert any("b" * 40 in c for c in helpers)
     assert_private_cleanup(fake)
@@ -286,7 +307,7 @@ def test_api_errors_fail_before_stop(tmp_path: Path, api_state: str) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -307,7 +328,7 @@ def test_invalid_bootstrap_ref_fails_before_stop(tmp_path: Path, bad_ref: str) -
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--restart-service", script=script, input_fd=slave
+            "--version", NATIVE_TAG, "--restart-service", script=script, input_fd=slave
         )
     finally:
         os.close(master)
@@ -324,7 +345,7 @@ def test_explicit_unsupported_fails_before_stop(tmp_path: Path) -> None:
     fake.configure(installed={}, stamps={}, python_root=False, python_client=False)
     fake.configure(python_daemon=False, dpkg_installed={}, rpm_installed={})
     result, commands = fake.run(
-        "--version", TAG, "--install-openrazer", "--restart-service", script=script
+        "--version", NATIVE_TAG, "--install-openrazer", "--restart-service", script=script
     )
     assert result.returncode != 0
     assert "unsupported on this host" in result.stderr

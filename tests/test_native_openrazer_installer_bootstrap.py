@@ -267,6 +267,14 @@ def test_version_tag_validated_no_release_assets(tmp_path: Path) -> None:
     assert not any("releases/download" in i for c in commands for i in c)
 
 
+def test_v06_native_install_refuses_mismatched_fix2_cohort(tmp_path: Path) -> None:
+    fake = harness(tmp_path)
+    result, commands = fake.run("--family", "debian", "--version", "v0.6.0", "--yes")
+    assert result.returncode != 0
+    assert "fix2-1 does not match v0.6.0's fix3 prerequisite" in result.stderr
+    assert commands == []
+
+
 def test_code_ref_validation(tmp_path: Path) -> None:
     fake = harness(tmp_path)
     write_os(fake, DEBIAN_OS)

@@ -70,6 +70,9 @@ case "$FAMILY" in
 esac
 
 [ -z "$VERSION" ] || [[ "$VERSION" =~ ^[a-zA-Z0-9][a-zA-Z0-9._+-]*$ ]] || die "invalid release tag"
+if [ "$INSTALL" -eq 1 ] && [[ "$VERSION" == v0.6.* ]]; then
+  die "native OpenRazer cohort fix2-1 does not match $VERSION's fix3 prerequisite; no native packages installed"
+fi
 if [ -z "$CODE_REF" ]; then
   CODE_REF="${NAGA_CONTROL_BOOTSTRAP_REF:-main}"
 fi
@@ -570,7 +573,7 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CODE_ROOT=""
 LOCAL_OK=1
-for f in "$SCRIPT_DIR/../buildpython/__init__.py" "$SCRIPT_DIR/../buildpython/openrazer_native/__init__.py" "$SCRIPT_DIR/../buildpython/openrazer_native/__main__.py" "$SCRIPT_DIR/../buildpython/openrazer_packages/pin.py" "$SCRIPT_DIR/../buildpython/openrazer_packages/pin.conf" "$SCRIPT_DIR/../buildpython/openrazer_packages/dkms-make"; do
+for f in "$SCRIPT_DIR/../buildpython/__init__.py" "$SCRIPT_DIR/../buildpython/openrazer_native/__init__.py" "$SCRIPT_DIR/../buildpython/openrazer_native/__main__.py" "$SCRIPT_DIR/../buildpython/openrazer_native/pin.conf" "$SCRIPT_DIR/../buildpython/openrazer_packages/pin.py" "$SCRIPT_DIR/../buildpython/openrazer_packages/dkms-make"; do
   if [ ! -f "$f" ] || [ -L "$f" ]; then
     LOCAL_OK=0
     break
@@ -669,6 +672,10 @@ with tarfile.open(archive, "r:gz") as tar:
             if not member.isfile():
                 raise ValueError("top init must be regular")
             selected.append((member, canon, rel))
+        elif rel == "buildpython/openrazer_native/pin.conf":
+            if not member.isfile():
+                raise ValueError("native pin must be regular")
+            selected.append((member, canon, rel))
         elif rel.startswith("buildpython/openrazer_native/"):
             tail = rel[len("buildpython/openrazer_native/"):]
             if "/" in tail or tail in ("", "__pycache__"):
@@ -690,7 +697,7 @@ with tarfile.open(archive, "r:gz") as tar:
             selected.append((member, canon, rel))
     if tops != {expected_root}:
         raise ValueError("single root required")
-    need = {"buildpython/__init__.py", "buildpython/openrazer_native/__init__.py", "buildpython/openrazer_native/__main__.py", "buildpython/openrazer_packages/pin.py", "buildpython/openrazer_packages/pin.conf", "buildpython/openrazer_packages/dkms-make"}
+    need = {"buildpython/__init__.py", "buildpython/openrazer_native/__init__.py", "buildpython/openrazer_native/__main__.py", "buildpython/openrazer_native/pin.conf", "buildpython/openrazer_packages/pin.py", "buildpython/openrazer_packages/dkms-make"}
     have = {rel for _, _, rel in selected}
     if not need.issubset(have):
         raise ValueError("missing required code file")
@@ -714,7 +721,7 @@ with tarfile.open(archive, "r:gz") as tar:
 PY
 fi
 
-"/usr/bin/python3" -I -B - "$CODE_ROOT/buildpython/openrazer_packages/pin.conf" <<'PY' || die "source pin mismatch; no packages built"
+"/usr/bin/python3" -I -B - "$CODE_ROOT/buildpython/openrazer_native/pin.conf" <<'PY' || die "source pin mismatch; no packages built"
 import re
 import sys
 import pathlib
@@ -780,7 +787,7 @@ if ! { [[ "$out_mode" =~ ^[0-7]{3,4}$ ]] && (( (8#$out_mode & 0022) == 0 )); }; 
   die "output directory must not be group/other writable"
 fi
 [ -z "$(ls -A "$OUT_DIR")" ] || die "output directory must start empty"
-/usr/bin/python3 -I -B -c 'import runpy,sys; sys.path.insert(0, sys.argv[1]); del sys.argv[1]; runpy.run_module("buildpython.openrazer_native", run_name="__main__")' "$CODE_ROOT" --family "$FAMILY" --source "$SRC_DIR" --output "$OUT_DIR" --pin "$CODE_ROOT/buildpython/openrazer_packages/pin.conf" \
+/usr/bin/python3 -I -B -c 'import runpy,sys; sys.path.insert(0, sys.argv[1]); del sys.argv[1]; runpy.run_module("buildpython.openrazer_native", run_name="__main__")' "$CODE_ROOT" --family "$FAMILY" --source "$SRC_DIR" --output "$OUT_DIR" --pin "$CODE_ROOT/buildpython/openrazer_native/pin.conf" \
   || die "native local build failed; possible partial prereq changes; no packages installed"
 
 my_id="$(id -u)" || die "could not read installer uid"
