@@ -18,6 +18,7 @@ from tests.installer_app_fakes import (
 )
 from tests.installer_openrazer_offer_fakes import (
     ARCH_OS,
+    STABLE_NATIVE_TAG,
     UBUNTU_OS,
     make_arch_absent,
     offer_harness,
@@ -300,7 +301,11 @@ def test_explicit_flag_on_ubuntu_runs_native_helper(tmp_path: Path) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--install-openrazer", script=script, input_fd=slave
+            "--version",
+            STABLE_NATIVE_TAG,
+            "--install-openrazer",
+            script=script,
+            input_fd=slave,
         )
     finally:
         os.close(master)

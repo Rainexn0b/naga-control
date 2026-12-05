@@ -5,6 +5,7 @@ from pathlib import Path
 from tests.installer_app_fakes import app_harness
 from tests.openrazer_installer_fakes import InstallerHarness
 
+STABLE_NATIVE_TAG = "v0.5.1"
 ARCH_OS = 'NAME="Arch Linux"\nID=arch\nBUILD_ID=rolling\n'
 DERIVATIVE_OS = 'NAME="EndeavourOS"\nID=endeavouros\nID_LIKE=arch\n'
 UBUNTU_OS = 'NAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nID_LIKE=debian\n'

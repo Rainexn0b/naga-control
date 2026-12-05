@@ -17,6 +17,7 @@ from tests.installer_app_fakes import (
 from tests.installer_openrazer_offer_fakes import (
     ARCH_OS,
     RHEL_OS,
+    STABLE_NATIVE_TAG,
     UBUNTU_OS,
     make_arch_absent,
     make_ubuntu_absent,
@@ -265,7 +266,7 @@ def test_native_and_ineligible_routes_never_prompt_dkms(tmp_path: Path) -> None:
     master, slave = pty.openpty()
     try:
         os.write(master, b"y\n")
-        result, commands = fake.run("--version", TAG, script=script, input_fd=slave)
+        result, commands = fake.run("--version", STABLE_NATIVE_TAG, script=script, input_fd=slave)
     finally:
         os.close(master)
         os.close(slave)
@@ -296,7 +297,11 @@ def test_explicit_native_never_prompts_dkms(tmp_path: Path) -> None:
     try:
         os.write(master, b"y\n")
         result, commands = fake.run(
-            "--version", TAG, "--install-openrazer", script=script, input_fd=slave
+            "--version",
+            STABLE_NATIVE_TAG,
+            "--install-openrazer",
+            script=script,
+            input_fd=slave,
         )
     finally:
         os.close(master)
