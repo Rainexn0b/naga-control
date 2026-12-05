@@ -362,11 +362,16 @@ def test_dispatch_uses_project_version_not_main_or_tag_ref(tmp_path: Path) -> No
 def test_prerequisites_follow_validated_fixture_pin(tmp_path: Path) -> None:
     write_project(tmp_path, "0.3.0", "## [0.3.0] - 2026-10-03\nChanges.\n")
     pin = tmp_path / "buildpython/openrazer_packages/pin.conf"
-    pin.write_text(pin.read_text().replace("3.12.1.pr2904.fix2", "3.12.1.fixture"))
+    original = read_pin(pin)["OPENRAZER_PKGVER"]
+    pin.write_text(
+        pin.read_text().replace(
+            f'OPENRAZER_PKGVER="{original}"', 'OPENRAZER_PKGVER="3.12.1.fixture"', 1
+        )
+    )
     release.main(arguments(tmp_path, "v0.3.0"))
     notes = (tmp_path / "notes.md").read_text()
     assert "3.12.1.fixture-1" in notes
-    assert "3.12.1.pr2904.fix2" not in notes
+    assert original not in notes
 
 
 def test_missing_pin_is_not_replaced_with_hardcoded_prerequisites(tmp_path: Path) -> None:
