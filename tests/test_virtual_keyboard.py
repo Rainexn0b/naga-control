@@ -87,6 +87,40 @@ def test_brace_bindings_use_linux_brace_codes() -> None:
     ]
 
 
+def test_comma_binding_uses_linux_comma_code() -> None:
+    device = FakeUInput()
+    codes = keyboard.resolve_key_codes(import_module("evdev.ecodes"))
+    assert codes["comma"] == 51
+    output = VirtualKeyboard(device, event_type=1, key_codes=codes)
+
+    output.emit(KeyOutputIntent("comma", 1))
+    output.emit(KeyOutputIntent("comma", 0))
+
+    assert device.events == [
+        (1, 51, 1),
+        "syn",
+        (1, 51, 0),
+        "syn",
+    ]
+
+
+def test_dot_binding_uses_linux_dot_code() -> None:
+    device = FakeUInput()
+    codes = keyboard.resolve_key_codes(import_module("evdev.ecodes"))
+    assert codes["dot"] == 52
+    output = VirtualKeyboard(device, event_type=1, key_codes=codes)
+
+    output.emit(KeyOutputIntent("dot", 1))
+    output.emit(KeyOutputIntent("dot", 0))
+
+    assert device.events == [
+        (1, 52, 1),
+        "syn",
+        (1, 52, 0),
+        "syn",
+    ]
+
+
 def test_write_failure_releases_held_keys_and_closes_the_device() -> None:
     device = FakeUInput()
     output = _keyboard(device)
@@ -173,7 +207,7 @@ def test_key_tokens_cover_default_bindings_and_modifiers() -> None:
 
 def test_key_tokens_match_the_domain_vocabulary_without_drift() -> None:
     assert set(keyboard.KEY_TOKENS) == OUTPUT_KEY_TOKENS
-    assert len(keyboard.KEY_TOKENS) == len(set(keyboard.KEY_TOKENS)) == 91
+    assert len(keyboard.KEY_TOKENS) == len(set(keyboard.KEY_TOKENS)) == 93
 
 
 def test_keypad_tokens_resolve_to_real_keypad_codes() -> None:
