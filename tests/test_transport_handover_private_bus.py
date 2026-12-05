@@ -7,7 +7,6 @@ is real, and only on the spawned private address. Needs ``dbus-daemon``.
 import select
 import shutil
 import subprocess
-import tempfile
 from collections.abc import Callable, Iterator
 from importlib import import_module
 from pathlib import Path
@@ -16,6 +15,7 @@ from typing import Protocol, cast
 import pytest
 from dbus_next.constants import MessageType, NameFlag, RequestNameReply
 from dbus_next.message import Message
+from private_bus_temp_fakes import private_temp_directory
 from transport_handover_fakes import (
     FakePeer,
     bounded,
@@ -71,7 +71,7 @@ def private_address() -> Iterator[str]:
         "DBUS_STARTER_BUS_TYPE",
     ):
         os.environ.pop(var, None)
-    with tempfile.TemporaryDirectory(prefix="naga-handover-", dir="/tmp/opencode") as directory:
+    with private_temp_directory("naga-handover-") as directory:
         process = subprocess.Popen(
             [
                 executable,
@@ -88,7 +88,7 @@ def private_address() -> Iterator[str]:
             assert process.stdout is not None
             assert select.select([process.stdout], [], [], 3)[0]
             address = process.stdout.readline().strip()
-            assert address.startswith("unix:path=" + directory)
+            assert address.startswith("unix:path=" + str(directory))
             yield address
         finally:
             process.terminate()

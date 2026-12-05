@@ -7,6 +7,7 @@ import contextlib
 import os
 import stat
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -382,11 +383,13 @@ async def test_fifo_like_rejected_without_hang(
     _write_mode(tmp_path, b"session\n")
     _write_helper(tmp_path)
     uid = os.geteuid()
+    fifo_stat = os.stat_result((stat.S_IFIFO | 0o600, 0, 0, 1, uid, uid, 0, 0, 0, 0))
 
-    def fake_fstat(fd: int) -> Any:
-        return type("F", (), {"st_mode": stat.S_IFIFO | 0o600, "st_uid": uid})()
+    def fake_fstat(_fd: int) -> os.stat_result:
+        return fifo_stat
 
-    monkeypatch.setattr(os, "fstat", fake_fstat)
+    fake_os = SimpleNamespace(**(vars(os) | {"fstat": fake_fstat}))
+    monkeypatch.setitem(restart_service.__globals__, "os", fake_os)
     called: list[tuple[str, ...]] = []
 
     async def create(*argv: str, **kwargs: Any) -> FakeProc:

@@ -5,7 +5,6 @@ import json
 import select
 import shutil
 import subprocess
-import tempfile
 from collections.abc import Callable, Iterator
 from importlib import import_module
 from pathlib import Path
@@ -15,6 +14,7 @@ import pytest
 from candidate_ipc_fakes import Setup
 from dbus_next.constants import NameFlag
 from dock_runtime_fakes import bounded
+from private_bus_temp_fakes import private_temp_directory
 
 from naga_control.config.candidate_polling import dump_candidate_polling
 from naga_control.domain.candidate_polling import (
@@ -59,7 +59,7 @@ def private_address() -> Iterator[str]:
     executable = shutil.which("dbus-daemon")
     if executable is None:
         pytest.skip("private protocol test requires dbus-daemon")
-    with tempfile.TemporaryDirectory(prefix="naga-ipc-", dir="/tmp/opencode") as directory:
+    with private_temp_directory("naga-ipc-") as directory:
         process = subprocess.Popen(
             [
                 executable,
@@ -76,7 +76,7 @@ def private_address() -> Iterator[str]:
             assert process.stdout is not None
             assert select.select([process.stdout], [], [], 3)[0], "private broker did not start"
             address = process.stdout.readline().strip()
-            assert address.startswith("unix:path=" + directory)
+            assert address.startswith("unix:path=" + str(directory))
             yield address
         finally:
             process.terminate()

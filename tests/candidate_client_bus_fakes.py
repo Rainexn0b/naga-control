@@ -3,13 +3,13 @@
 import select
 import shutil
 import subprocess
-import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Protocol
 
 import pytest
 from dbus_next.constants import NameFlag
+from private_bus_temp_fakes import private_temp_directory
 
 from naga_control.ipc.candidate_client import CandidateClientBus
 from naga_control.ipc.candidate_service import CandidateControlInterface
@@ -29,7 +29,7 @@ def candidate_address() -> Iterator[str]:
     executable = shutil.which("dbus-daemon")
     if executable is None:
         pytest.skip("private candidate client test requires dbus-daemon")
-    with tempfile.TemporaryDirectory(prefix="naga-client-bus-", dir="/tmp/opencode") as directory:
+    with private_temp_directory("naga-client-bus-") as directory:
         address = "unix:path=" + str(Path(directory) / "bus")
         config = Path(directory) / "bus.conf"
         config.write_text(

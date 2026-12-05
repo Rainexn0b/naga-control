@@ -8,8 +8,11 @@ import subprocess
 import sys
 import tempfile
 import time
+from contextlib import ExitStack
 from pathlib import Path
 from typing import cast
+
+from private_bus_temp_fakes import private_temp_directory
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -21,19 +24,23 @@ class Child:
             for k, v in os.environ.items()
             if not k.startswith("DBUS_") and k != "NAGA_HANDOVER_PRODUCER_SOURCE"
         }
+        self._temporary_directory = ExitStack()
+        scratch = self._temporary_directory.enter_context(
+            private_temp_directory("naga-candidate-runner-")
+        )
         env.update(
             DBUS_SESSION_BUS_ADDRESS=address,
             PYTHONDONTWRITEBYTECODE="1",
             QT_QPA_PLATFORM="offscreen",
-            TMPDIR="/tmp/opencode",
+            TMPDIR=str(scratch.parent),
         )
         # Retain a validated materialized import root if present, ahead of source.
         env["PYTHONPATH"] = os.pathsep.join(
             [env.get("PYTHONPATH", ""), str(ROOT / "src"), str(ROOT / "tests"), str(ROOT)]
         )
-        with tempfile.TemporaryFile(dir="/tmp/opencode") as temporary:
-            self._stderr = os.dup(temporary.fileno())
         try:
+            with tempfile.TemporaryFile(dir=scratch) as temporary:
+                self._stderr = os.dup(temporary.fileno())
             self.process = subprocess.Popen(
                 [sys.executable, str(ROOT / "tests/candidate_runner_child.py"), kind, scenario],
                 stdin=subprocess.PIPE,
@@ -44,7 +51,9 @@ class Child:
                 start_new_session=True,
             )
         except BaseException:
-            os.close(self._stderr)
+            if hasattr(self, "_stderr"):
+                os.close(self._stderr)
+            self._temporary_directory.close()
             raise
         assert self.process.stdout is not None
         self.selector = selectors.DefaultSelector()
@@ -116,6 +125,7 @@ class Child:
         self.selector.close()
         text = self._stderr_text()
         os.close(self._stderr)
+        self._temporary_directory.close()
         for forbidden in (
             "RuntimeWarning",
             "Exception in callback",
