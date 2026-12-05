@@ -28,6 +28,9 @@ v0.6.x is an opt-in prerelease train; v0.7.0 is the next planned stable release.
   chords. PR #14 and the follow-up complete punctuation handling; shifted comma
   and period recording is accepted only when the native scan matches the
   physical punctuation key, so unrelated `<`/`>` keys are not misidentified.
+- The tray icon shows a lightning badge while the mouse is charging, without
+  covering the battery percentage. The badge clears when charging is no longer
+  reported or the device becomes unavailable.
 - Carries forward the experimental non-systemd session mode from the unpublished
   v0.5.2 candidate. It remains experimental; no general non-systemd or Devuan
   certification is claimed.

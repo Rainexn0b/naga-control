@@ -21,6 +21,8 @@ not the release body.
 
 - Comma and period key bindings and chords, including shifted punctuation
   recording guarded by matching native scan codes (PR #14 and follow-up).
+- The tray icon shows a lightning badge alongside the battery percentage while
+  the mouse is charging.
 - Carries forward experimental non-systemd session support from unpublished
   v0.5.2; it remains uncertified.
 - AppImage cache preparation now fails with status 75 before bundled Python
