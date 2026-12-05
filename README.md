@@ -63,31 +63,29 @@ latest stable release again.
 
 ### Opt-in: Latest published prerelease
 
-This selects the most recently published non-draft prerelease by GitHub's
-RFC3339 UTC `published_at`. It requires `jq` (only this prerelease command
-does); lookup is bounded to the 100 most recent releases (`per_page=100`), not
-the complete history. Network/API errors, no candidate, or an unsafe selected
-tag abort without falling back to Stable. Accepted tags start with `v` and a
-digit, then contain only ASCII letters, digits, `.`, `+`, or `-`; `..` is
-rejected. This permits standard `rc1` and build-metadata tags.
+Use the same downloaded dispatcher with `--prerelease`:
 
 ```bash
-(
-  set -euo pipefail; umask 077
-  command -v jq >/dev/null 2>&1 || { echo 'jq is required for prerelease selection' >&2; exit 1; }
-  d=$(mktemp -d "${TMPDIR:-/tmp}/naga-prerelease.XXXXXX")
-  trap 'rm -rf "$d"' EXIT; trap 'exit 130' INT; trap 'exit 143' HUP TERM
-  api='https://api.github.com/repos/Rainexn0b/naga-control/releases?per_page=100'
-  if ! tag=$(curl -fsSL "$api" | jq -er 'if type != "array" then error("invalid releases response") else [.[] | select(.draft == false and .prerelease == true)] | if length == 0 then error("no prerelease") elif any(.[]; (.published_at | type) != "string" or (.published_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$") | not)) then error("invalid published_at") else max_by(.published_at) | .tag_name end end'); then echo 'Prerelease lookup failed; no installer was run.' >&2; exit 1; fi
-  [[ "$tag" =~ ^v[0-9][A-Za-z0-9.+-]*$ && "$tag" != *..* ]] || { echo 'Unsafe prerelease tag; no installer was run.' >&2; exit 1; }
-  url="https://raw.githubusercontent.com/Rainexn0b/naga-control/${tag}/install.sh"; curl -fsSL "$url" -o "$d/install.sh"
-  bash "$d/install.sh" --ref "$tag" --version "$tag"
-)
+curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
 ```
 
-Each command follows its own release channel on rerun; the prerelease command
-resolves the latest published prerelease again. For an exact version pin, see
-the [installation guide](docs/installation.md). Review the selected tag's
+Prerelease selection requires `curl` and Python 3 (stdlib only; no `jq`).
+It selects the most recently published non-draft prerelease by RFC3339 UTC
+`published_at`, bounded to GitHub's 100 most recent releases
+(`per_page=100`). It validates the selected tag before downloading that tag's
+installer and uses the same tag for source bootstrap and app version, even when
+run from a checkout. Network/API errors, no candidate, malformed release data,
+or an unsafe tag abort without falling back to Stable. Safe tags use the
+existing installer version grammar (including `rc1` and `+build` forms) and
+reject `..`, path, and query characters.
+
+Each command follows its own release channel on rerun; prerelease lookup runs
+again each time. In `--prerelease` mode, explicit `--ref` and `--version` pins
+are rejected before network access because the selected tag controls both
+source and app version. Environment overrides `NAGA_CONTROL_BOOTSTRAP_REF` and
+`NAGA_CONTROL_VERSION` cannot split that selection. To pin a stable release
+or prerelease to an exact tag, see the [installation guide](docs/installation.md).
+Review the selected tag's
 [release notes](docs/release-notes.md) and [GitHub release](https://github.com/Rainexn0b/naga-control/releases)
 before installing.
 

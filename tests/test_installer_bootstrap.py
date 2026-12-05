@@ -140,11 +140,14 @@ def test_documented_install_command_preserves_stdin_and_cleans(
     matches = [
         line
         for line in (ROOT / "README.md").read_text().splitlines()
-        if "main/install.sh -o install.sh && bash install.sh" in line
+        if line.strip()
+        == "curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh"
     ]
     assert len(matches) == 1
     command = matches[0].strip()
+    assert command.endswith("&& bash install.sh")
     assert "/main/install.sh" in command
+    assert "--prerelease" not in command
     assert "|" not in command and "<(" not in command
     # The download lands in the process cwd, which must not look like a
     # checkout; otherwise the dispatcher would take its local-scripts path.
@@ -172,6 +175,20 @@ def test_documented_install_command_preserves_stdin_and_cleans(
         in urls
     )
     assert not list((fake.root / "temporary").iterdir())
+
+
+def test_checkout_default_dispatcher_still_runs_local_installer(tmp_path: Path) -> None:
+    fake = harness(tmp_path)
+    scripts = fake.root / "checkout/scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "install_user.sh").write_text('echo "local default: $*"\n')
+    (scripts / "uninstall.sh").write_text("exit 0\n")
+    dispatcher = fake.root / "checkout/install.sh"
+    shutil.copyfile(ROOT / "install.sh", dispatcher)
+    result, commands = fake.run(script=dispatcher)
+    assert result.returncode == 0, result.stderr
+    assert "local default: " in result.stdout
+    assert commands == []
 
 
 @pytest.mark.parametrize("failure", ["daemon-reload", "enable"])

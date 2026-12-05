@@ -47,6 +47,17 @@ elif name == "curl":
     url = next(arg for arg in args if arg.startswith("https://"))
     if url.endswith("/releases/latest"):
         print("https://github.com/Rainexn0b/naga-control/releases/tag/v0.4.0")
+    elif "api.github.com" in url and "/releases?" in url:
+        if state.get("releases_api_failure"):
+            sys.exit(22)
+        target = Path(args[args.index("-o") + 1])
+        response = state.get("releases_response", [])
+        if isinstance(response, bytes):
+            target.write_bytes(response)
+        elif isinstance(response, str):
+            target.write_text(response)
+        else:
+            target.write_text(json.dumps(response))
     elif "api.github.com" in url and "/commits/" in url:
         if state.get("api_failure"):
             sys.exit(22)
@@ -229,6 +240,8 @@ elif name in ("system-python3", "python", "python3"):
     assert args[:2] == ["-I", "-B"], args
     if "-c" in args:
         code = args[args.index("-c") + 1]
+        if "NAGA_RELEASE_CANDIDATE_JSON_V1" in code:
+            sys.exit(subprocess.run([sys.executable, *args], check=False).returncode)
         if "sys.stdin.buffer.read" in code:
             proc = subprocess.run(
                 [sys.executable, "-I", "-B", "-c", code], input=sys.stdin.buffer.read()

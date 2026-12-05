@@ -21,6 +21,24 @@ resolves the latest published release and installs only the fixed
 unreleased `main` source. From a checkout, run `./install.sh` for the same
 default.
 
+To resolve the latest published prerelease instead, pass `--prerelease`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
+```
+
+This prerelease-only path requires `curl` and Python 3's standard library. It
+selects the most recently published non-draft prerelease by UTC `published_at`
+from a bounded `per_page=100` GitHub Releases response. The selected tag is
+used for both the raw installer bootstrap and `--version`, including when
+invoked from a checkout. Network/API errors, no candidate, malformed release
+data, or an unsafe tag abort without falling back to Stable. Explicit
+`--ref` and `--version` pins are rejected before network access for this
+channel; the selected tag supplies both. `NAGA_CONTROL_BOOTSTRAP_REF` and
+`NAGA_CONTROL_VERSION` environment overrides are ignored so source and app
+version cannot diverge. To pin either channel, omit `--prerelease` and use
+the explicit tags below.
+
 For a reproducible install, download the outer bootstrap from the same
 published tag, then pin both the bootstrap and the artifact:
 
