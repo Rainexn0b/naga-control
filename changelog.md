@@ -18,12 +18,58 @@ installing or upgrading.
 
 ### Fixed
 
+## [0.6.0] - 2026-12-05
+
+v0.6.x is an opt-in prerelease train; v0.7.0 is the next planned stable release.
+
+### Added
+
+- Button editing and recording now support comma and period keys, including
+  chords. PR #14 and the follow-up complete punctuation handling; shifted comma
+  and period recording is accepted only when the native scan matches the
+  physical punctuation key, so unrelated `<`/`>` keys are not misidentified.
+- Carries forward the experimental non-systemd session mode from the unpublished
+  v0.5.2 candidate. It remains experimental; no general non-systemd or Devuan
+  certification is claimed.
+
+### Changed
+
+- The explicitly opt-in Arch/pacman OpenRazer cohort is pinned to commit
+  `6af8abdce9fae433e53ac187615263b43a54e525` from fork
+  `Rainexn0b/openrazer`, branch `naga-v3-pro-compat`, package version
+  `3.12.1.pr2904.fix3-1`. The full SHA, not the package version string,
+  identifies this source: a different source revision has also used the same
+  fix3 version label. Do not substitute its packages or treat the version
+  string alone as proof of the pin.
+- Dock-pairing work on the phased source branch is excluded. This prerelease
+  adds no Dock pairing and no automatic transport or receiver priority.
+
+### Fixed
+
 - AppImage startup reuses matching OpenRazer package-cache links without writes.
-  Cache preparation failures now report exit status 75; the packaged user service
-  does not retry that status and limits other failures to three starts per five
-  minutes with ten seconds between retries, preventing persistent-failure mount
-  storms while preserving `KillMode=mixed` shutdown ordering. Existing published
-  AppImages and installed units are unchanged until upgraded.
+  Cache preparation failures now report exit status 75 before bundled Python
+  starts; the packaged user service does not retry that status and limits other
+  failures to three starts per five minutes with ten seconds between retries.
+  This prevents persistent-failure mount storms while preserving
+  `KillMode=mixed` shutdown ordering. Existing published AppImages and installed
+  units are unchanged until upgraded.
+
+### Known Limitations
+
+- Only Razer Naga V3 Pro wired `1532:00E7` and HyperSpeed `1532:00E8` are
+  supported, one transport at a time. Dual attachment is a conflict; the
+  application does not choose a preferred transport. Do not run the GUI or
+  service as root.
+- The fix3 OpenRazer pin is an explicit opt-in Arch/pacman route. Arch/CachyOS
+  is the designated route for full installer testing of this prerelease. For
+  other distributions this test cohort is app-only or requires a manually
+  provisioned matching backend; the existing automated native installer remains
+  on fix2 and is not wired to this new pin. No installer or hardware acceptance
+  is claimed here. The matching kernel module, daemon, Python client, udev
+  rules, and metadata are required; no released upstream baseline replaces this
+  custom build.
+- v0.6.x is prerelease/opt-in only. Dock pairing, automatic priority, and
+  unattended OpenRazer replacement are out of scope.
 
 ## [0.5.2] - 2026-10-22
 

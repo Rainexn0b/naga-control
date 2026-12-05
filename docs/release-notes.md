@@ -1,13 +1,58 @@
 # Release Notes
 
 The root [changelog.md](../changelog.md) is the authoritative versioned release
-history. It contains Unreleased and the dated 0.5.2, 0.5.1, 0.5.0, 0.4.0, 0.3.0,
-0.2.0, and 0.1.4 entries. See GitHub releases for current publication status.
+history. It contains Unreleased and the dated 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0,
+0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for current publication status.
 Release publishing extracts only the
 matching version section via `scripts/prepare_release.py`, not this overview
-or the entire changelog. The v0.5.1 GitHub body will be the
-matching `## [0.5.1]` section of the root changelog; the v0.5.0 GitHub body is the
-matching `## [0.5.0]` section of the root changelog.
+or the entire changelog. The v0.5.1 and v0.5.0 GitHub bodies use their matching
+`## [0.5.1]` and `## [0.5.0]` sections of the root changelog.
+
+## v0.6.0 (testing prerelease)
+
+v0.6.x is opt-in prerelease-only; v0.7.0 is the next planned stable release.
+Prepare any release from CI-green GitHub `main`, and check
+[GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status. The matching `## [0.6.0]` section in
+[changelog.md](../changelog.md) is the generated release body; this overview is
+not the release body.
+
+### Changes in 0.6.0 (candidate summary)
+
+- Comma and period key bindings and chords, including shifted punctuation
+  recording guarded by matching native scan codes (PR #14 and follow-up).
+- Carries forward experimental non-systemd session support from unpublished
+  v0.5.2; it remains uncertified.
+- AppImage cache preparation now fails with status 75 before bundled Python
+  starts, and the user unit avoids retrying that failure while bounding other
+  retries.
+
+### Test-cohort limits and installation
+
+- Only Naga V3 Pro wired `1532:00E7` or HyperSpeed `1532:00E8`, one transport at
+  a time; dual attachment is a conflict, not an automatic transport choice.
+  Never run the GUI or service as root.
+- The explicitly opt-in Arch/pacman OpenRazer cohort is commit
+  `6af8abdce9fae433e53ac187615263b43a54e525`
+  (`3.12.1.pr2904.fix3-1`). The SHA identifies the source: a different source
+  revision has used the same package version string, so version-only matching
+  is insufficient. Arch/CachyOS is the designated route for full installer
+  testing. For this test cohort, other distributions are app-only or require a
+  manually provisioned matching backend; the existing native installer still
+  targets fix2 and is not wired to this pin. This is not installer or hardware
+  acceptance.
+- The tag-pinned app installer command is:
+
+  ```bash
+  (umask 077; d=$(mktemp -d) && trap 'rm -rf "$d"' EXIT && trap 'exit 130' INT && trap 'exit 143' HUP TERM && curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/v0.6.0/install.sh -o "$d/install.sh" && bash "$d/install.sh" --ref v0.6.0 --version v0.6.0)
+  ```
+
+  This does not opt into `--install-openrazer`, Dock pairing, or a live daemon
+  restart. No privilege escalation is automatic. On eligible hosts the
+  installer may make a separate consented OpenRazer offer; nothing is installed
+  silently. Keep the Arch/pacman backend path explicit and interactive.
+- Dock-pairing work from the phased source branch is excluded. No Dock pairing,
+  automatic transport/receiver priority, or unattended pairing is included.
 
 ## v0.5.2 (candidate, pending artifact and attended validation)
 
@@ -277,7 +322,17 @@ before upgrading; a partial opt-in transaction leaves Naga stopped.
 
 ## Required OpenRazer
 
-The prerequisite is the custom baseline at commit
+For the v0.6.0 prerelease test cohort, the explicitly opt-in Arch/pacman
+baseline is commit
+`6af8abdce9fae433e53ac187615263b43a54e525` on `naga-v3-pro-compat`, packaged as
+`3.12.1.pr2904.fix3-1`. The SHA is authoritative: a different source revision
+has used the same package version string. The existing automated native
+installer remains pinned to the older fix2 cohort and is not wired to this pin.
+Only Arch/CachyOS is designated for full installer testing; other distributions
+are app-only or manual-backend testing for this cohort.
+
+Earlier v0.5.x candidate documentation below records the then-current custom
+baseline at commit
 `26b0eeb5ed70d638fa3528851adcd5e58369a7f5` (fork branch
 `naga-v3-pro-compat`, source tag
 [`naga-v3-pro-compat-v1`](https://github.com/Rainexn0b/openrazer/tree/naga-v3-pro-compat-v1)),
