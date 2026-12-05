@@ -49,19 +49,59 @@ daemon, and host Python client installed separately; the bundled runtime does
 not include the backend. See
 [required OpenRazer](docs/release-notes.md#required-openrazer).
 
+### Recommended: Stable release
+
 Download the installer to a file, then run it. Do not pipe it into bash:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh
 ```
 
-Rerun the same command to update a published release; it never installs
-unreleased `main` source. The ordinary install is app-only by default: on
-eligible hosts with an entirely absent backend it offers consented
-first-install backend setup, while existing backends are left untouched and
-no OS prerequisites are installed silently. For reproducible installation,
-updates, and recovery, see the [installation guide](docs/installation.md)
-and [upgrades and
+This keeps the existing default: it installs the latest published stable
+release, not unreleased `main` source. Rerunning this command resolves the
+latest stable release again.
+
+### Opt-in: Latest published prerelease
+
+This selects the most recently published non-draft prerelease by GitHub's
+RFC3339 UTC `published_at`. It requires `jq` (only this prerelease command
+does); lookup is bounded to the 100 most recent releases (`per_page=100`), not
+the complete history. Network/API errors, no candidate, or an unsafe selected
+tag abort without falling back to Stable. Accepted tags start with `v` and a
+digit, then contain only ASCII letters, digits, `.`, `+`, or `-`; `..` is
+rejected. This permits standard `rc1` and build-metadata tags.
+
+```bash
+(
+  set -euo pipefail; umask 077
+  command -v jq >/dev/null 2>&1 || { echo 'jq is required for prerelease selection' >&2; exit 1; }
+  d=$(mktemp -d "${TMPDIR:-/tmp}/naga-prerelease.XXXXXX")
+  trap 'rm -rf "$d"' EXIT; trap 'exit 130' INT; trap 'exit 143' HUP TERM
+  api='https://api.github.com/repos/Rainexn0b/naga-control/releases?per_page=100'
+  if ! tag=$(curl -fsSL "$api" | jq -er 'if type != "array" then error("invalid releases response") else [.[] | select(.draft == false and .prerelease == true)] | if length == 0 then error("no prerelease") elif any(.[]; (.published_at | type) != "string" or (.published_at | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$") | not)) then error("invalid published_at") else max_by(.published_at) | .tag_name end end'); then echo 'Prerelease lookup failed; no installer was run.' >&2; exit 1; fi
+  [[ "$tag" =~ ^v[0-9][A-Za-z0-9.+-]*$ && "$tag" != *..* ]] || { echo 'Unsafe prerelease tag; no installer was run.' >&2; exit 1; }
+  url="https://raw.githubusercontent.com/Rainexn0b/naga-control/${tag}/install.sh"; curl -fsSL "$url" -o "$d/install.sh"
+  bash "$d/install.sh" --ref "$tag" --version "$tag"
+)
+```
+
+Each command follows its own release channel on rerun; the prerelease command
+resolves the latest published prerelease again. For an exact version pin, see
+the [installation guide](docs/installation.md). Review the selected tag's
+[release notes](docs/release-notes.md) and [GitHub release](https://github.com/Rainexn0b/naga-control/releases)
+before installing.
+
+OpenRazer installation is separate and never silent. With the stable default,
+an entirely absent backend may trigger a consented first-install offer on
+eligible hosts; add `--install-openrazer` to explicitly request setup where
+supported. For the existing v0.6.x cohort, the matched automated backend route
+is Arch/CachyOS; other distributions are app-only unless you manually provision
+a matching backend. This is not a claim for future prereleases: check each
+release's notes for its backend requirements. See
+[required OpenRazer](docs/release-notes.md#required-openrazer).
+
+For reproducible installation, updates, and recovery, see the
+[installation guide](docs/installation.md) and [upgrades and
 recovery](docs/troubleshooting.md#installer-upgrades-and-rollback).
 
 Before upgrading, quit the GUI and release held controls; remapping pauses
