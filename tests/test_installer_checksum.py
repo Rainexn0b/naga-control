@@ -102,6 +102,11 @@ def test_same_tag_local_image_is_hashed_not_trusted_by_stamp(tmp_path: Path, cor
         assert image.stat().st_ino != inode
         assert image.read_bytes() == (fake.remote / ASSET).read_bytes()
         assert "warning" in result.stdout and "quarantine" in result.stdout
+        assert (
+            "warning: previous AppImage is unverified; target "
+            f"{TAG} will be verified before replacement; no managed rollback "
+            "from these bytes (temporary quarantine removed after successful install)"
+        ) in result.stdout
         assert "held until successful commit then removed" in result.stdout
         assert "removed unverified quarantine" in result.stdout
         assert "verified local bytes before reuse" not in result.stdout

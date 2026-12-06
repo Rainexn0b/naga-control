@@ -38,6 +38,16 @@ OPENRAZER_INSTALLER=""
 NATIVE_CODE_REF=""
 EFFECTIVE_BOOTSTRAP_REF=""
 HELPER_BASE_ARGS=()
+LOCAL_STAGE_HELPER=""
+LOCAL_APPLY_HELPER=""
+LOCAL_WORKSPACE=""
+LOCAL_COHORT_STATUS="unknown"
+LOCAL_COHORT_COMMIT=""
+LOCAL_INSTALLED_COMMIT=""
+LOCAL_TARGET_COMMIT=""
+LOCAL_REASON=""
+LOCAL_CANDIDATE_READY=0
+LOCAL_APPLY_ARGS=()
 RESTART_SERVICE=0
 SERVICE_MANAGER_REQ="auto"
 SERVICE_MANAGER=""
@@ -63,7 +73,6 @@ BACKUP=""
 BACKUP_PENDING=""
 OLD_VERIFIED=0
 OLD_DIGEST=""
-OLD_OBSERVED=""
 HAD_PREVIOUS_IMAGE=0
 QUARANTINE=""
 QUARANTINE_PENDING=""
@@ -484,6 +493,21 @@ offer_arch_eligible() {
   command -v pacman >/dev/null 2>&1 || return 1
   return 0
 }
+local_profile_arch_eligible() {
+  local rest="$OFFER_LIKE" token=""
+  [ "$OFFER_OS_STATUS" = "parsed" ] || return 1
+  case "$OFFER_ID" in
+    arch|archlinux|cachyos) ;;
+    *) return 1 ;;
+  esac
+  while [ -n "$rest" ]; do
+    token="${rest%% *}"
+    if [[ "$rest" == *" "* ]]; then rest="${rest#* }"; else rest=""; fi
+    [ -n "$token" ] || continue
+    case "$token" in arch|archlinux) ;; *) return 1 ;; esac
+  done
+  command -v pacman >/dev/null 2>&1
+}
 offer_check_inventory() {
   local output="" line="" name="" ver="" low="" found=0
   OFFER_INVENTORY="unknown"
@@ -547,6 +571,193 @@ offer_check_python() {
       OFFER_PYTHON="unknown"
       ;;
   esac
+}
+# This opt-in profile is deliberately narrower than the stable/prebuilt route.
+# Only a complete, bounded pacman inventory plus the existing Python/manual
+# detector can prove absence. A managed cohort additionally needs the exact
+# three local package names/version and three byte-canonical, equal source pins.
+offer_check_local_cohort() {
+  local output="" line="" name="" ver="" low="" found=0 role_count=0
+  local role_version_ok=1 related_count=0 stamp_output="" role=""
+  local roles=(openrazer-driver-dkms-local openrazer-daemon-local python-openrazer-local)
+  local -A seen=() role_seen=()
+  LOCAL_COHORT_STATUS="unknown"
+  LOCAL_COHORT_COMMIT=""
+  command -v pacman >/dev/null 2>&1 && [ -x "/usr/bin/python3" ] || return 0
+  if ! output="$(pacman -Q 2>/dev/null | /usr/bin/python3 -I -B -c 'import sys; data=sys.stdin.buffer.read(1048577); sys.exit(1) if len(data)>1048576 or b"\x00" in data or any(b!=10 and not 32<=b<=126 for b in data) or (data and (not data.endswith(b"\n") or b"\n\n" in data)) else sys.stdout.buffer.write(data)')"; then
+    return 0
+  fi
+  if [ -n "$output" ]; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || return 0
+      [[ ! "$line" =~ [[:cntrl:]] ]] || return 0
+      case "$line" in *" "*) ;; *) return 0 ;; esac
+      name="${line%% *}"
+      ver="${line#* }"
+      case "$ver" in *" "*) return 0 ;; esac
+      [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._+-]*$ ]] || return 0
+      [[ "$ver" =~ ^[A-Za-z0-9][A-Za-z0-9._+:~+-]*$ ]] || return 0
+      [[ -z "${seen[$name]+x}" ]] || return 0
+      seen["$name"]=1
+      low="${name,,}"
+      case "$low" in *openrazer*|*razer-*) found=1; related_count=$((related_count + 1)) ;; esac
+      for role in "${roles[@]}"; do
+        if [ "$name" = "$role" ]; then
+          role_seen["$role"]=1
+          role_count=$((role_count + 1))
+          [ "$ver" = "3.12.1.pr2904.fix3-1" ] || role_version_ok=0
+          break
+        fi
+      done
+    done <<< "$output"
+  fi
+  if [ "$found" -eq 0 ]; then
+    offer_check_python
+    case "$OFFER_PYTHON" in
+      absent) LOCAL_COHORT_STATUS="absent" ;;
+      present) LOCAL_COHORT_STATUS="manual" ;;
+      *) LOCAL_COHORT_STATUS="unknown" ;;
+    esac
+    return 0
+  fi
+  [ "$role_count" -eq 3 ] && [ "$related_count" -eq 3 ] && [ "$role_version_ok" -eq 1 ] || return 0
+  for role in "${roles[@]}"; do
+    [ "${role_seen[$role]:-0}" -eq 1 ] || return 0
+  done
+  if ! stamp_output="$("/usr/bin/python3" -I -B -c '
+import os, re, stat, sys
+roles = ("openrazer-driver-dkms-local", "openrazer-daemon-local", "python-openrazer-local")
+values = []
+for role in roles:
+    path = "/usr/share/doc/" + role + "/source-commit"
+    try:
+        fd = os.open(
+            path,
+            os.O_RDONLY
+            | getattr(os, "O_NOFOLLOW", 0)
+            | getattr(os, "O_NONBLOCK", 0),
+        )
+        try:
+            info = os.fstat(fd)
+            data = os.read(fd, 42)
+        finally:
+            os.close(fd)
+    except OSError:
+        sys.exit(1)
+    if not stat.S_ISREG(info.st_mode) or info.st_size != 41 or re.fullmatch(rb"[0-9a-f]{40}\n", data) is None:
+        sys.exit(1)
+    values.append(data[:-1].decode("ascii"))
+sys.stdout.write("LOCAL-STAMPS-V1:" + " ".join(values))
+' 2>/dev/null | /usr/bin/python3 -I -B -c 'import sys; data=sys.stdin.buffer.read(1048577); sys.exit(1) if len(data)>1048576 or b"\x00" in data or any(b!=10 and not 32<=b<=126 for b in data) else sys.stdout.buffer.write(data)')"; then
+    return 0
+  fi
+  if [[ "$stamp_output" =~ ^LOCAL-STAMPS-V1:([0-9a-f]{40})\ ([0-9a-f]{40})\ ([0-9a-f]{40})$ ]] \
+    && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ] \
+    && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[3]}" ]; then
+    LOCAL_COHORT_STATUS="managed"
+    LOCAL_COHORT_COMMIT="${BASH_REMATCH[1]}"
+  fi
+}
+local_profile_tag() {
+  [[ "$VERSION" =~ ^v0\.6\.[1-9][0-9]*$ ]]
+}
+ensure_local_stage_helper() {
+  LOCAL_STAGE_HELPER="$STAGE/stage_openrazer_local.py"
+  curl -fsSL -o "$LOCAL_STAGE_HELPER" \
+    "https://raw.githubusercontent.com/$REPO/refs/tags/$VERSION/scripts/stage_openrazer_local.py" \
+    || { LOCAL_REASON="could not fetch the tagged local-build helper"; return 1; }
+  [ -f "$LOCAL_STAGE_HELPER" ] && [ ! -L "$LOCAL_STAGE_HELPER" ] && [ -s "$LOCAL_STAGE_HELPER" ] \
+    || { LOCAL_REASON="tagged local-build helper is missing or empty"; return 1; }
+  LOCAL_WORKSPACE="$STAGE/openrazer-workspace"
+  mkdir -m 700 "$LOCAL_WORKSPACE" \
+    || { LOCAL_REASON="could not create the private OpenRazer workspace"; return 1; }
+}
+resolve_local_target() {
+  local target_file="$STAGE/local-openrazer-target" canonical_file="$STAGE/local-openrazer-target.canonical"
+  local args=(resolve --version "$VERSION" --workspace "$LOCAL_WORKSPACE")
+  [ -z "$LOCAL_INSTALLED_COMMIT" ] || args+=(--installed-commit "$LOCAL_INSTALLED_COMMIT")
+  if ! /usr/bin/python3 -I -B "$LOCAL_STAGE_HELPER" "${args[@]}" > "$target_file" 2>"$STAGE/local-resolve.err"; then
+    LOCAL_REASON="tagged source resolution was unavailable or rejected"
+    return 1
+  fi
+  local resolved=""
+  IFS= read -r resolved < "$target_file" || {
+    LOCAL_REASON="tagged source resolver did not return one canonical commit"
+    return 1
+  }
+  [[ "$resolved" =~ ^[0-9a-f]{40}$ ]] || {
+    LOCAL_REASON="tagged source resolver did not return one canonical commit"
+    return 1
+  }
+  printf '%s\n' "$resolved" > "$canonical_file"
+  cmp -s "$target_file" "$canonical_file" || {
+    LOCAL_REASON="tagged source resolver output was not exactly one canonical commit"
+    return 1
+  }
+  LOCAL_TARGET_COMMIT="$resolved"
+}
+prepare_local_candidate() {
+  LOCAL_CANDIDATE_READY=0
+  LOCAL_INSTALLED_COMMIT=""
+  offer_check_local_cohort
+  case "$LOCAL_COHORT_STATUS" in
+    absent|managed) ;;
+    *)
+      LOCAL_REASON="inventory is partial, mixed, manual, unstamped, conflicting, or unknown; unknown builds are never replaced automatically"
+      return 1
+      ;;
+  esac
+  case "$LOCAL_COHORT_STATUS:$LOCAL_COHORT_COMMIT" in
+    managed:571c9ae3544e411dcdc9bab6a2780b1c66e4f5b3|managed:6af8abdce9fae433e53ac187615263b43a54e525)
+      LOCAL_INSTALLED_COMMIT="$LOCAL_COHORT_COMMIT"
+      ;;
+  esac
+  if [ "$OPENRAZER_EXPLICIT" -ne 1 ] && [ ! -t 0 ]; then
+    LOCAL_REASON="implicit local-build offer requires a terminal"
+    return 1
+  fi
+  ensure_local_stage_helper || return 1
+  resolve_local_target || return 1
+  if [ "$LOCAL_COHORT_STATUS" = "managed" ] && [ "$LOCAL_COHORT_COMMIT" = "$LOCAL_TARGET_COMMIT" ]; then
+    return 0
+  fi
+  if [ "$LOCAL_COHORT_STATUS" = "managed" ] && [ -z "$LOCAL_INSTALLED_COMMIT" ]; then
+    LOCAL_REASON="the cohesive installed cohort has an unrecognized source pin; no automatic replacement is allowed"
+    return 1
+  fi
+  LOCAL_CANDIDATE_READY=1
+}
+consent_local_build() {
+  local installed_label="${LOCAL_INSTALLED_COMMIT:-absent}" answer=""
+  [ -t 0 ] || { LOCAL_REASON="local OpenRazer build/install consent requires a terminal"; return 1; }
+  log "Local OpenRazer candidate: installed=$installed_label target=$LOCAL_TARGET_COMMIT; package version 3.12.1.pr2904.fix3-1 will be built locally, then installed with pacman's own confirmations."
+  read -r -p "Build and install this local OpenRazer cohort? [y/N] " answer || true
+  case "$answer" in
+    [yY]|[yY][eE][sS]) ;;
+    *) LOCAL_REASON="local OpenRazer build declined; packages, group, and daemon remain unchanged"; return 1 ;;
+  esac
+}
+build_and_preflight_local() {
+  local build_args=(build --version "$VERSION" --workspace "$LOCAL_WORKSPACE")
+  LOCAL_APPLY_HELPER="$STAGE/apply_openrazer_local.py"
+  if ! /usr/bin/python3 -I -B "$LOCAL_STAGE_HELPER" "${build_args[@]}"; then
+    die "consented local OpenRazer build failed; no Naga service stop or AppImage replacement occurred"
+  fi
+  curl -fsSL -o "$LOCAL_APPLY_HELPER" \
+    "https://raw.githubusercontent.com/$REPO/refs/tags/$VERSION/scripts/apply_openrazer_local.py" \
+    || die "could not fetch tagged local-apply helper; build completed but Naga is unchanged"
+  [ -f "$LOCAL_APPLY_HELPER" ] && [ ! -L "$LOCAL_APPLY_HELPER" ] && [ -s "$LOCAL_APPLY_HELPER" ] \
+    || die "tagged local-apply helper is missing or empty; build completed but Naga is unchanged"
+  LOCAL_APPLY_ARGS=(--version "$VERSION" --workspace "$LOCAL_WORKSPACE" --state-dir "$STATE_DIR")
+  [ -z "$LOCAL_INSTALLED_COMMIT" ] || LOCAL_APPLY_ARGS+=(--installed-commit "$LOCAL_INSTALLED_COMMIT")
+  /usr/bin/python3 -I -B "$LOCAL_APPLY_HELPER" preflight "${LOCAL_APPLY_ARGS[@]}" \
+    || die "local OpenRazer transaction preflight failed; Naga is unchanged and no service stop occurred"
+  OPENRAZER_HELPER_KIND="local"
+  INSTALL_OPENRAZER=1
+}
+local_app_only() {
+  log "app-only install: OpenRazer packages, group, and daemon are unchanged"
+  log "Local OpenRazer setup not applied: $LOCAL_REASON. Installer success does not establish hardware readiness."
 }
 # Native family mapping uses exact named IDs only. ID_LIKE never proves
 # binary or package compatibility, so derivatives stay ineligible.
@@ -1247,6 +1458,31 @@ retention_owned_file() {
   [ "$have_uid" = "$owner" ] || return 1
   return 0
 }
+# Historical flat backups are never managed rollback points. Recognize them
+# only when the file and every checked ancestor are safe, so unsafe paths still
+# take the normal visible-warning path.
+retention_manual_file() {
+  local candidate="$1" owner="$2" path anc_uid anc_mode
+  [[ "$candidate" == "$STATE_DIR"/rollback.pre-*.AppImage ]] || return 1
+  retention_owned_file "$candidate" "$owner" || return 1
+  path="$(dirname "$candidate")" || return 1
+  while :; do
+    [ ! -L "$path" ] || return 1
+    case "$path" in
+      "$HOME"/*|"$HOME")
+        [ -d "$path" ] || return 1
+        anc_uid="$(stat -c '%u' "$path" 2>/dev/null)" || return 1
+        [ "$anc_uid" = "$owner" ] || return 1
+        anc_mode="$(stat -Lc '%a' "$path" 2>/dev/null)" || return 1
+        [[ "$anc_mode" =~ ^[0-7]{3,4}$ ]] || return 1
+        (( (8#$anc_mode & 0022) == 0 )) || return 1
+        ;;
+    esac
+    [ "$path" = / ] && break
+    path="$(dirname "$path")" || return 1
+  done
+  return 0
+}
 # Exactly one canonical row matching regex; prints the row, rejects extras/NUL/CR.
 retention_canonical_row() {
   local file="$1" regex="$2" row
@@ -1346,7 +1582,7 @@ retention_remove_exact() {
 # before unlink. Never touches profiles, live files, lock, or unknown files.
 prune_retention() {
   local candidate base="" keep="" best_mtime="" best_name="" mtime mtime_failed=0 skip_rollback_prune=""
-  local valid_rollbacks=() valid_quarantines=() desktop_uid="" old_nullglob=""
+  local valid_rollbacks=() valid_quarantines=() desktop_uid="" old_nullglob="" manual_backups=0
   desktop_uid="$(id -u 2>/dev/null)" || {
     log "warning: retention cleanup incomplete; could not verify ownership"
     return 0
@@ -1359,8 +1595,15 @@ prune_retention() {
   shopt -s nullglob
   for candidate in "$STATE_DIR"/rollback.*; do
     [ -e "$candidate" ] || [ -L "$candidate" ] || continue
+    if retention_manual_file "$candidate" "$desktop_uid"; then
+      manual_backups=$((manual_backups + 1))
+      continue
+    fi
     retention_valid_candidate "$candidate" rollback "$desktop_uid" && valid_rollbacks+=("$candidate") || true
   done
+  if [ "$manual_backups" -gt 0 ]; then
+    log "Kept $manual_backups manual AppImage backups (not managed rollback points)."
+  fi
   for candidate in "$STATE_DIR"/quarantine.*; do
     [ -e "$candidate" ] || [ -L "$candidate" ] || continue
     retention_valid_candidate "$candidate" quarantine "$desktop_uid" && valid_quarantines+=("$candidate") || true
@@ -1638,12 +1881,6 @@ probe_image() {
   actual="$(sha256sum "$image")" || return 1
   [ "${actual:0:64}" = "$expected" ]
 }
-observe_image() {
-  local image="$1" actual
-  [ -f "$image" ] || return 1
-  actual="$(sha256sum "$image" 2>/dev/null)" || return 1
-  printf '%s' "${actual:0:64}"
-}
 fetch_digest "$VERSION" "$STAGE/app.sha256"
 NEW_DIGEST="$DIGEST"
 INSTALLED_TAG=""
@@ -1660,8 +1897,7 @@ if [ -f "$APPIMAGE_DST" ]; then
     if probe_image "$APPIMAGE_DST" "$OLD_DIGEST"; then
       OLD_VERIFIED=1
     else
-      OLD_OBSERVED="$(observe_image "$APPIMAGE_DST" || true)"
-      log "warning: existing $INSTALLED_TAG image checksum mismatch (expected $OLD_DIGEST${OLD_OBSERVED:+, observed $OLD_OBSERVED}); replacing with verified $VERSION image; previous bytes preserved as unverified quarantine, not a verified rollback"
+      log "warning: previous AppImage is unverified; target $VERSION will be verified before replacement; no managed rollback from these bytes (temporary quarantine removed after successful install)"
     fi
   else
     if fetch_old_digest "$INSTALLED_TAG" "$STAGE/previous.sha256"; then
@@ -1669,13 +1905,11 @@ if [ -f "$APPIMAGE_DST" ]; then
       if probe_image "$APPIMAGE_DST" "$OLD_DIGEST"; then
         OLD_VERIFIED=1
       else
-        OLD_OBSERVED="$(observe_image "$APPIMAGE_DST" || true)"
-        log "warning: existing $INSTALLED_TAG image checksum mismatch (expected $OLD_DIGEST${OLD_OBSERVED:+, observed $OLD_OBSERVED}); replacing with verified $VERSION image $NEW_DIGEST; previous bytes preserved as unverified quarantine, not a verified rollback"
+        log "warning: previous AppImage is unverified; target $VERSION will be verified before replacement; no managed rollback from these bytes (temporary quarantine removed after successful install)"
       fi
     else
       OLD_DIGEST=""
-      OLD_OBSERVED="$(observe_image "$APPIMAGE_DST" || true)"
-      log "warning: previous $INSTALLED_TAG checksum unavailable; cannot verify existing image${OLD_OBSERVED:+ (observed $OLD_OBSERVED)}; replacing with verified $VERSION image $NEW_DIGEST; previous bytes preserved as unverified quarantine, not a verified rollback"
+      log "warning: previous AppImage is unverified; target $VERSION will be verified before replacement; no managed rollback from these bytes (temporary quarantine removed after successful install)"
     fi
   fi
 fi
@@ -1767,8 +2001,7 @@ if [ "$SERVICE_MANAGER" = "session" ]; then
   if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 1 ]; then
     if ! probe_image "$STAGE/previous/.local/bin/naga-control.AppImage" "$OLD_DIGEST"; then
       OLD_VERIFIED=0
-      OLD_OBSERVED="$(observe_image "$STAGE/previous/.local/bin/naga-control.AppImage" || true)"
-      log "warning: previous image changed after stop (expected $OLD_DIGEST${OLD_OBSERVED:+, observed $OLD_OBSERVED}); treating as unverified quarantine, not a verified rollback"
+      log "warning: previous AppImage changed after stop; treating it as unverified; no managed rollback (temporary quarantine removed after successful install)"
     fi
   fi
   if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 0 ]; then
@@ -1846,7 +2079,30 @@ if [ "$SERVICE_MANAGER" = "session" ]; then
   echo "Require session active, then physical F13/F14 DPI and F17 held-ALT down/up checks; installer success does not establish these."
   exit 0
 fi
-if [ "$INSTALL_OPENRAZER" -eq 1 ]; then
+if [ "$OPENRAZER_HARD_SKIP" -eq 1 ]; then
+  log "app-only install: OpenRazer packages, group, and daemon are unchanged"
+elif local_profile_tag; then
+  INSTALL_OPENRAZER=0
+  offer_parse_identity
+  if ! local_profile_arch_eligible; then
+    if [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
+      die "explicit local OpenRazer setup for $VERSION is supported only on exact Arch/archlinux/CachyOS identities with pacman; other hosts stay app-only; Naga unchanged"
+    fi
+    LOCAL_REASON="this v0.6.1+ local-build profile supports only exact Arch/archlinux/CachyOS identities with pacman; explicit setup is refused on this host"
+    local_app_only
+  elif ! prepare_local_candidate; then
+    if [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
+      die "explicit local OpenRazer setup refused: $LOCAL_REASON; Naga unchanged"
+    fi
+    local_app_only
+  elif [ "$LOCAL_CANDIDATE_READY" -eq 0 ]; then
+    log "app-only install: managed OpenRazer cohort already matches exact target source commit $LOCAL_TARGET_COMMIT; backend unchanged. Installer success does not establish hardware readiness."
+  elif ! consent_local_build; then
+    local_app_only
+  else
+    build_and_preflight_local
+  fi
+elif [ "$INSTALL_OPENRAZER" -eq 1 ]; then
   offer_parse_identity
   if offer_arch_eligible; then
     OPENRAZER_HELPER_KIND="arch"
@@ -1890,7 +2146,7 @@ if [ "$INSTALL_OPENRAZER" -eq 1 ]; then
     die "explicit OpenRazer setup unsupported on this host ($OFFER_ID); only experimental Arch/pacman and named Ubuntu/Debian, Fedora, openSUSE Leap/Tumbleweed are supported; Naga unchanged"
   fi
 else
-  if [ "$OPENRAZER_HARD_SKIP" -eq 1 ] || [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
+  if [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
     log "app-only install: OpenRazer packages, group, and daemon are unchanged"
   else
     OFFER_STATUS="unknown"
@@ -1991,8 +2247,7 @@ else
       log "app-only install: OpenRazer packages, group, and daemon are unchanged"
       log "Native setup not offered for $VERSION: available native fix2-1 does not match the fix3 prerequisite; use a manually validated matching cohort. Installer success does not establish hardware readiness."
     elif [ "$OFFER_STATUS" = "present" ]; then
-      log "app-only install: OpenRazer packages, group, and daemon are unchanged"
-      log "Existing OpenRazer installation detected; leaving it unchanged (no automatic replacement). Presence alone does not prove hardware readiness. For reviewed reinstall use --install-openrazer only on Arch; on named native families an existing backend needs manual matching-cohort migration; see docs/release-notes.md#required-openrazer."
+      log "app-only install: Existing OpenRazer installation detected; leaving it unchanged. Optional Arch/CachyOS replacement: rerun with --install-openrazer (existing native backends need manual matching-cohort migration)."
     else
       log "app-only install: OpenRazer packages, group, and daemon are unchanged"
       log "OpenRazer status unknown or host not eligible for automatic Arch or native offer; leaving it unchanged. For explicit setup use --install-openrazer on experimental Arch/pacman or named Ubuntu/Debian, Fedora, openSUSE Leap/Tumbleweed, or the manual matching-source route; see docs/release-notes.md#required-openrazer."
@@ -2037,8 +2292,7 @@ done
 if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 1 ]; then
   if ! probe_image "$STAGE/previous/.local/bin/naga-control.AppImage" "$OLD_DIGEST"; then
     OLD_VERIFIED=0
-    OLD_OBSERVED="$(observe_image "$STAGE/previous/.local/bin/naga-control.AppImage" || true)"
-    log "warning: previous image changed after stop (expected $OLD_DIGEST${OLD_OBSERVED:+, observed $OLD_OBSERVED}); treating as unverified quarantine, not a verified rollback"
+    log "warning: previous AppImage changed after stop; treating it as unverified; no managed rollback (temporary quarantine removed after successful install)"
   fi
 fi
 if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 0 ]; then
@@ -2048,15 +2302,22 @@ if [ "$INSTALL_OPENRAZER" -eq 1 ]; then
   ensure_stopped || die "Naga became active again; quit the GUI before the OpenRazer transaction"
   DEPENDENCIES_STARTED=1
   case "$OPENRAZER_HELPER_KIND" in
-    arch|native) ;;
+    arch|native)
+      [ "${#HELPER_BASE_ARGS[@]}" -gt 0 ] || die "missing helper arguments"
+      # The foreground helper may inherit this lock; its own privileged/service
+      # children close it. Preflight passed before any Naga stop; the actual helper
+      # independently repeats its environment gates before the package transaction.
+      bash "$OPENRAZER_INSTALLER" "${HELPER_BASE_ARGS[@]}" --install \
+        || die "OpenRazer prerequisite step failed; possible partial changes, Naga was not installed/started"
+      ;;
+    local)
+      # Keep FD 9 inherited by the one consented transaction; its helper owns
+      # package validation/rollback and does not activate Naga.
+      /usr/bin/python3 -I -B "$LOCAL_APPLY_HELPER" apply "${LOCAL_APPLY_ARGS[@]}" \
+        || die "local OpenRazer transaction failed; possible partial changes, Naga was not installed/started"
+      ;;
     *) die "unknown helper kind" ;;
   esac
-  [ "${#HELPER_BASE_ARGS[@]}" -gt 0 ] || die "missing helper arguments"
-  # The foreground helper may inherit this lock; its own privileged/service
-  # children close it. Preflight passed before any Naga stop; the actual helper
-  # independently repeats its environment gates before the package transaction.
-  bash "$OPENRAZER_INSTALLER" "${HELPER_BASE_ARGS[@]}" --install \
-    || die "OpenRazer prerequisite step failed; possible partial changes, Naga was not installed/started"
 fi
 # Prepare integration off to the side; the AppImage never writes live user files.
 mkdir -p "$STAGE/integration-home/.local/bin" "$STAGE/udev"

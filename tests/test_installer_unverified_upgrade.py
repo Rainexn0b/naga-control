@@ -56,8 +56,12 @@ def test_altered_old_upgrades_with_quarantine(tmp_path: Path, active: bool) -> N
         result, commands = fake.run(*args, script=script)
         assert old_inode.read() == altered
     assert result.returncode == 0, result.stderr
-    assert "warning" in result.stdout and "quarantine" in result.stdout
-    assert "mismatch" in result.stdout or "checksum" in result.stdout
+    assert (
+        "warning: previous AppImage is unverified; target "
+        f"{TAG} will be verified before replacement; no managed rollback "
+        "from these bytes (temporary quarantine removed after successful install)"
+    ) in result.stdout
+    assert "expected " not in result.stdout
     assert "held until successful commit then removed" in result.stdout
     assert "removed unverified quarantine" in result.stdout
     assert image.stat().st_ino != inode
@@ -159,7 +163,12 @@ def test_old_checksum_unavailable_still_upgrades_verified(tmp_path: Path) -> Non
     fake.configure(previous_checksum_unavailable=True)
     result, commands = fake.run("--version", TAG, script=script)
     assert result.returncode == 0, result.stderr
-    assert "checksum unavailable" in result.stdout
+    assert (
+        "warning: previous AppImage is unverified; target "
+        f"{TAG} will be verified before replacement; no managed rollback "
+        "from these bytes (temporary quarantine removed after successful install)"
+    ) in result.stdout
+    assert "expected " not in result.stdout
     assert "quarantine" in result.stdout
     assert "removed unverified quarantine" in result.stdout
     assert installed_image(fake).read_bytes() == (fake.remote / ASSET).read_bytes()

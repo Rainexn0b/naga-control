@@ -39,6 +39,46 @@ channel; the selected tag supplies both. `NAGA_CONTROL_BOOTSTRAP_REF` and
 version cannot diverge. To pin either channel, omit `--prerelease` and use
 the explicit tags below.
 
+### v0.6.1 testing prerelease
+
+Check [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status first. To test v0.6.1 once it is published, run the README
+command from outside both checkouts. It follows the latest published
+prerelease, so verify that it selects v0.6.1:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
+```
+
+This candidate uses only `Naga-Control-x86_64.AppImage` and its `.sha256`
+sidecar; stable and v0.6.0 assets and behavior are unchanged. Its optional
+local OpenRazer build is limited to exact Arch, Arch Linux, and CachyOS
+identities with pacman and the systemd user manager; session-manager installs
+stay app-only with a manual backend. It uses the current exact
+`naga-v3-pro-compat` branch commit resolved
+at install, which may differ from CI baseline
+`6af8abdce9fae433e53ac187615263b43a54e525`. Builds use installed tools and
+matching kernel headers; the pilot host has them, but this path does not perform
+a general system upgrade or promise to install build prerequisites.
+
+Backend setup requires interactive default-no consent. With the normal command,
+unsupported hosts, manual, partial, mixed or unknown backends, disabled opt-in,
+and declined consent remain app-only with packages unchanged. An explicit
+backend request is refused on unsupported hosts, session mode, or unknown and
+non-cohesive inventory rather than bypassing those checks. The source build and
+package validation complete before Naga is stopped; then review one pacman transaction.
+There is no forced downgrade, live OpenRazer/module restart, automatic backend
+rollback, or rollback guarantee. A previous verified package set is useful if
+available but is not required for this local pilot. Stop if package verification
+fails, keep the evidence, and inspect before proceeding. Reboot/re-login and
+installed source, kernel/DKMS, daemon, runtime, and physical checks are still
+required; no hardware pass is claimed. App-only and unverified-image messages
+are shorter; app-only status still says the backend is unchanged and does not
+imply hardware readiness. Existing AppImage verification and pre-stop package
+validation safeguards remain in force. Use only one `1532:00E7` or `1532:00E8`
+transport at a time, and never run the GUI or service as root. See the
+[v0.6.1 candidate notes](release-notes.md#v061-testing-prerelease) for limits.
+
 For a reproducible install, download the outer bootstrap from the same
 published tag, then pin both the bootstrap and the artifact:
 

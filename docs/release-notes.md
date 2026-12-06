@@ -1,12 +1,70 @@
 # Release Notes
 
 The root [changelog.md](../changelog.md) is the authoritative versioned release
-history. It contains Unreleased and the dated 0.6.0, 0.5.2, 0.5.1, 0.5.0, 0.4.0,
-0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for current publication status.
+history. It contains Unreleased and the dated 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0,
+0.4.0, 0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for current publication status.
 Release publishing extracts only the
 matching version section via `scripts/prepare_release.py`, not this overview
 or the entire changelog. The v0.5.1 and v0.5.0 GitHub bodies use their matching
 `## [0.5.1]` and `## [0.5.0]` sections of the root changelog.
+
+## v0.6.1 (testing prerelease)
+
+See [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status. The generated release body is the matching
+[`## [0.6.1]` changelog section](../changelog.md#061---2026-12-06).
+
+### Candidate scope and assets
+
+- v0.6.1 is an opt-in prerelease with only
+  `Naga-Control-x86_64.AppImage` and its `.sha256` sidecar. Stable releases and
+  v0.6.0 keep their shipped assets and behavior.
+- The optional local OpenRazer setup is limited to Arch, Arch Linux, and CachyOS
+  with pacman and the systemd user manager; session-manager installs remain
+  app-only with a manual backend. Under the normal app-only path, other or
+  unsupported hosts stay app-only. Only Naga V3 Pro wired `1532:00E7` or
+  HyperSpeed `1532:00E8`, one transport at a time, is supported; dual attachment
+  is a conflict. The GUI and service must not run as root. Dock pairing and
+  automatic transport priority are out of scope.
+
+### Optional local OpenRazer build
+
+The CI package-build baseline is commit
+`6af8abdce9fae433e53ac187615263b43a54e525` from fork
+`Rainexn0b/openrazer`, branch `naga-v3-pro-compat`. This is not a claim that
+the branch head at a later install is identical to the CI baseline. With
+explicit opt-in on an eligible host, the installer resolves the exact current
+branch commit at install time and checks it against that baseline and any
+recognized compatible installed cohort before building.
+
+The local build uses already-installed build tools and matching kernel headers;
+it does not run a general system upgrade or promise to provision build
+prerequisites. The pilot host already has its required tools and headers;
+other hosts must verify their own prerequisites. Source building and package
+validation happen unprivileged and before Naga is stopped. After validation,
+the operator reviews one interactive pacman transaction; no forced downgrade
+or unattended conflict acceptance is used. Failed package verification is a
+stop condition. The normal command leaves manual, partial, mixed, or unknown
+backends unchanged. It also stays app-only on unsupported hosts or when the
+offer is disabled or declined. An explicit backend request still cannot
+bypass a host or inventory check.
+
+App-only and unverified-image messages are shortened: app-only status still
+states that backend packages are unchanged and does not imply hardware
+readiness. AppImage verification and pre-stop package validation safeguards
+remain in force.
+
+The backend path does not restart OpenRazer or reload a kernel module live.
+After the package transaction, reboot and re-login, then inspect the installed
+source stamps and package cohort, active-kernel DKMS/module status, system-Python
+imports, and the user daemon before relying on the backend. Physical
+capability/recovery and input validation remain required; no runtime or
+hardware pass is claimed here.
+
+A verified previous package set is useful to retain if available, but this
+local-only pilot does not require previous package archives. There is no
+automatic backend rollback or rollback guarantee. Preserve build/transaction
+evidence; if package verification fails, stop and inspect before proceeding.
 
 ## v0.6.0 (testing prerelease)
 

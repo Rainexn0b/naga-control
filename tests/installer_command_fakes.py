@@ -254,6 +254,8 @@ elif name in ("system-python3", "python", "python3"):
             sys.exit(0 if version >= (3, 9) else 1)
         elif "sys.version_info" in code:
             print(state["host_python"] if name == "system-python3" else state["venv_python"])
+        elif "PathFinder" not in code:
+            sys.exit(subprocess.run([sys.executable, *args], check=False).returncode)
         else:
             assert "PathFinder" in code, code
             if "OFFER-PROBE" in code:
@@ -281,8 +283,7 @@ elif name in ("system-python3", "python", "python3"):
                 daemon = state.get("python_daemon", True)
                 print(f"Host import discoverability: openrazer.client={client}, openrazer_daemon={daemon}")
     else:
-        assert name == "system-python3", "validator must use the absolute system interpreter"
-        assert args[:3] == ["-I", "-B", "-"], args
+        assert name == "system-python3", "installer helpers must use the absolute system interpreter"
         sys.exit(subprocess.run([sys.executable, *args], check=False).returncode)
 elif name == "bsdtar":
     filename = Path(args[1]).name

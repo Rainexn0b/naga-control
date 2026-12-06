@@ -4,12 +4,14 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from packaging.version import Version
 
 from buildpython.openrazer_packages import validation
 from buildpython.openrazer_packages.pin import read_pin
 from scripts import publish_release_assets as publisher
 from scripts import validate_release_assets as release
 from scripts.prepare_release import prepare_release
+from scripts.release_asset_profiles import APPIMAGE_ONLY_PROFILE, release_asset_profile
 from tests.release_assets_fakes import PIN_PATH, archive_reader, write_assets, write_project
 from tests.release_publication_fakes import FakeGh, change_version, copy_assets
 
@@ -177,6 +179,13 @@ def test_publisher_preserves_latest_and_prerelease_promotion_policy(
 ) -> None:
     project, _, notes = prepared
     change_version(project, version)
+    published_version = Version(version)
+    if release_asset_profile(published_version.epoch, published_version.release) == (
+        APPIMAGE_ONLY_PROFILE
+    ):
+        for path in prepared[1].iterdir():
+            if path.name not in {release.APPIMAGE, release.APPIMAGE + ".sha256"}:
+                path.unlink()
     tag = f"v{version}"
     notes.write_text(prepare_release(tag, project)[1])
     fake = FakeGh(tag, None)

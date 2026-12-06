@@ -276,6 +276,8 @@ def test_ancestor_symlink_above_home_retained(tmp_path: Path) -> None:
     second.chmod(0o700)
     before = {p.name: _snapshot(p) for p in rollbacks(fake)}
     assert len(before) == 2
+    manual = stamp(fake).parent / "rollback.pre-unsafe.AppImage"
+    manual.write_bytes(b"manual backup under unsafe ancestor\n")
     link = tmp_path / "link-fakes"
     link.symlink_to(fake.root, target_is_directory=True)
     assert str(link).startswith(str(tmp_path))
@@ -283,7 +285,12 @@ def test_ancestor_symlink_above_home_retained(tmp_path: Path) -> None:
     result, _ = _run_unchanged(fake, script)
     assert result.returncode == 0, result.stderr
     assert "retention left untrusted" in result.stdout
-    kept = rollbacks(fake)
+    assert any(
+        "retention left untrusted rollback " in line and "/rollback.pre-unsafe.AppImage " in line
+        for line in result.stdout.splitlines()
+    )
+    assert manual.read_bytes() == b"manual backup under unsafe ancestor\n"
+    kept = [path for path in rollbacks(fake) if path.is_dir()]
     assert len(kept) == 2
     for kept_dir in kept:
         assert _snapshot(kept_dir) == before[kept_dir.name]

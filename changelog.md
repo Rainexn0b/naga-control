@@ -18,6 +18,47 @@ installing or upgrading.
 
 ### Fixed
 
+## [0.6.1] - 2026-12-06
+
+This is an opt-in testing prerelease. See
+[GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status.
+
+### Changed
+
+- Uses the appimage-only release profile: the AppImage and its SHA-256 sidecar
+  only (`Naga-Control-x86_64.AppImage` plus `.sha256`). Stable releases and
+  v0.6.0 retain their shipped assets and behavior.
+- Adds an explicitly opt-in Arch/pacman local OpenRazer build path for exact
+  Arch, Arch Linux, and CachyOS identities with the systemd user manager; the
+  session-manager route remains app-only with a manual backend. The CI baseline
+  is `6af8abdce9fae433e53ac187615263b43a54e525` from fork
+  `Rainexn0b/openrazer`, branch `naga-v3-pro-compat`; Arch packages
+  `3.12.1.pr2904.fix3-1` are not attached to this app-only release. The exact
+  current branch head is resolved at install and need not equal the CI baseline.
+- App-only and unverified-image messages are shortened; app-only status still
+  identifies unchanged backend packages and does not imply hardware readiness.
+  Existing AppImage verification and pre-stop validation safeguards remain in
+  force.
+
+### Known Limitations
+
+- The optional backend path requires an interactive default-no consent, builds
+  as the user with already-installed tools and kernel headers, validates before
+  stopping Naga, and uses one reviewed pacman transaction. Under the normal
+  app-only path, unsupported hosts, manual/partial/mixed/unknown backends,
+  disabled opt-in, or declined consent leave OpenRazer unchanged; there is no
+  forced downgrade or live daemon/module restart.
+- Reboot/re-login, installed source/kernel/DKMS checks, and physical validation
+  remain necessary. A prior verified package set is useful if available, but
+  this pilot does not require one and provides no automatic backend rollback or
+  rollback guarantee. Stop on failed package verification, retain evidence, and
+  inspect before proceeding.
+- Only Naga V3 Pro wired `1532:00E7` or HyperSpeed `1532:00E8`, one transport at
+  a time, is supported; dual attachment is a conflict. Do not run the GUI or
+  service as root. Dock pairing and automatic transport priority are out of
+  scope.
+
 ## [0.6.0] - 2026-12-05
 
 v0.6.x is an opt-in prerelease train; v0.7.0 is the next planned stable release.

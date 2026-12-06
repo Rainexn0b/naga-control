@@ -346,3 +346,42 @@ def test_postcommit_sigterm_preserves_commit(tmp_path: Path) -> None:
     assert {p.name: p.read_bytes() for p in backup.iterdir()} == backup_files
     assert {p.name: p.read_bytes() for p in historic.iterdir()} == historic_files
     assert_private_cleanup(fake)
+
+
+def test_manual_flat_appimage_backups_are_summarized_without_hiding_warnings(
+    tmp_path: Path,
+) -> None:
+    fake, script = app_harness(tmp_path)
+    seed_previous(fake)
+    result, _ = fake.run("--version", TAG, "--restart-service", script=script)
+    assert result.returncode == 0, result.stderr
+    managed = rollbacks(fake)[0]
+
+    state = stamp(fake).parent
+    manual = {
+        state / f"rollback.pre-manual-{index}.AppImage": f"manual bytes {index}\n".encode()
+        for index in range(4)
+    }
+    for path, payload in manual.items():
+        path.write_bytes(payload)
+    malformed = state / "rollback.abcdef"
+    malformed.mkdir()
+    (malformed / "operator-notes").write_bytes(b"unrecognized managed directory\n")
+    malformed_before = {p.name: p.read_bytes() for p in malformed.iterdir()}
+    outside = fake.root / "manual-backup-target"
+    outside.write_bytes(b"do not follow\n")
+    unsafe = state / "rollback.pre-linked.AppImage"
+    unsafe.symlink_to(outside)
+
+    result, _ = fake.run("--version", TAG, "--restart-service", script=script)
+    assert result.returncode == 0, result.stderr
+    summary = "Kept 4 manual AppImage backups (not managed rollback points)."
+    assert result.stdout.count(summary) == 1
+    assert all(path.read_bytes() == payload for path, payload in manual.items())
+    assert managed.is_dir()
+    assert {p.name: p.read_bytes() for p in malformed.iterdir()} == malformed_before
+    assert unsafe.is_symlink()
+    assert outside.read_bytes() == b"do not follow\n"
+    assert f"retention left untrusted rollback {malformed}" in result.stdout
+    assert f"retention left untrusted rollback {unsafe}" in result.stdout
+    assert_private_cleanup(fake)

@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 import tempfile
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path, PurePosixPath
 
 from .pin import PACKAGE_NAMES, package_filenames, package_version
@@ -16,13 +16,27 @@ SIDECAR = "openrazer-arch-packages.sha256"
 ArchiveReader = Callable[[Path, str | None], bytes]
 
 
-def read_archive(path: Path, member: str | None) -> bytes:
+def read_archive(
+    path: Path,
+    member: str | None,
+    *,
+    environment: Mapping[str, str] | None = None,
+    cwd: Path | None = None,
+) -> bytes:
     command = (
         ["bsdtar", "-tf", str(path)]
         if member is None
         else ["bsdtar", "-xOf", str(path), "--", member]
     )
-    return subprocess.run(command, check=True, capture_output=True).stdout
+    if environment is None and cwd is None:
+        return subprocess.run(command, check=True, capture_output=True).stdout
+    return subprocess.run(
+        command,
+        check=True,
+        capture_output=True,
+        cwd=cwd,
+        env=dict(environment) if environment is not None else None,
+    ).stdout
 
 
 def sha256(path: Path) -> str:
@@ -124,11 +138,17 @@ def validate_package(
 
 
 def check_imports(
-    directory: Path, pin: dict[str, str], minor: str, reader: ArchiveReader = read_archive
+    directory: Path,
+    pin: dict[str, str],
+    minor: str,
+    reader: ArchiveReader = read_archive,
+    *,
+    environment: Mapping[str, str] | None = None,
 ) -> None:
     if minor != f"{sys.version_info.major}.{sys.version_info.minor}":
         raise ValueError("Import validation must run with the builder Python minor")
-    with tempfile.TemporaryDirectory(prefix="openrazer-imports-") as temp:
+    scratch = environment.get("TMPDIR") if environment is not None else None
+    with tempfile.TemporaryDirectory(prefix="openrazer-imports-", dir=scratch) as temp:
         stage = Path(temp)
         prefix = f"usr/lib/python{minor}/site-packages/"
         for name, filename in zip(PACKAGE_NAMES[1:], package_filenames(pin)[1:], strict=True):
@@ -141,7 +161,7 @@ def check_imports(
                     target = stage / PurePosixPath(member.removeprefix(prefix))
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(reader(path, raw))
-        code = (
+        code = ("import os; os.dup2(2, 1); " if environment is not None else "") + (
             "import pathlib, sys; sys.path.insert(0, sys.argv[1]); "
             "import openrazer.client, openrazer_daemon; "
             "root = pathlib.Path(sys.argv[1]).resolve(); "
@@ -149,7 +169,11 @@ def check_imports(
             "for m in (openrazer.client, openrazer_daemon)); "
             "print('Clean staged OpenRazer imports passed (no DeviceManager construction)')"
         )
-        subprocess.run([sys.executable, "-I", "-c", code, str(stage)], cwd=stage, check=True)
+        command = [sys.executable, "-I", "-c", code, str(stage)]
+        if environment is None:
+            subprocess.run(command, cwd=stage, check=True)
+        else:
+            subprocess.run(command, cwd=stage, env=dict(environment), check=True)
 
 
 def validate_packages(
@@ -158,6 +182,7 @@ def validate_packages(
     *,
     imports: bool = False,
     reader: ArchiveReader = read_archive,
+    environment: Mapping[str, str] | None = None,
 ) -> tuple[Path, ...]:
     expected = package_filenames(pin)
     actual = {path.name for path in directory.glob("*.pkg.tar.*")}
@@ -178,5 +203,5 @@ def validate_packages(
     if len(minors) != 1:
         raise ValueError("Python-bearing packages disagree on builder minor")
     if imports:
-        check_imports(directory, pin, minors.pop(), reader)
+        check_imports(directory, pin, minors.pop(), reader, environment=environment)
     return (*(directory / filename for filename in expected), directory / SIDECAR)

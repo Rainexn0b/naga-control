@@ -63,6 +63,12 @@ def test_present_backends_never_offered(tmp_path: Path) -> None:
         assert result.returncode == 0, result.stderr
         assert "app-only install" in result.stdout
         assert "leaving it unchanged" in result.stdout
+        app_only_lines = [
+            line for line in result.stdout.splitlines() if "app-only install:" in line
+        ]
+        assert len(app_only_lines) == 1
+        assert "Optional Arch/CachyOS replacement" in app_only_lines[0]
+        assert "--install-openrazer" in app_only_lines[0]
         assert "Install experimental pinned OpenRazer" not in result.stdout
         assert not any(c[:2] == ["sudo", "pacman"] for c in commands)
         assert ["systemctl", "--user", "enable", "--now", "naga-control.service"] in commands
@@ -94,6 +100,10 @@ def test_same_version_historical_source_is_not_automatically_replaced(
     result, commands = fake.run("--version", TAG, script=script)
     assert result.returncode == 0, result.stderr
     assert "Existing OpenRazer installation detected; leaving it unchanged" in result.stdout
+    app_only_lines = [line for line in result.stdout.splitlines() if "app-only install:" in line]
+    assert len(app_only_lines) == 1
+    assert "Optional Arch/CachyOS replacement" in app_only_lines[0]
+    assert "--install-openrazer" in app_only_lines[0]
     assert "Install experimental pinned OpenRazer" not in result.stdout
     assert not any(c[:2] == ["sudo", "pacman"] for c in commands)
     assert_private_cleanup(fake)

@@ -39,6 +39,8 @@ def test_metadata_blocks_both_read_only_independent_builds() -> None:
     assert 'if [ "$GITHUB_EVENT_NAME" = push ]; then' in graph["metadata"]
     assert 'scripts/prepare_release.py "$GITHUB_REF_NAME"' in graph["metadata"]
     assert "--validation-only" in graph["metadata"]
+    assert "--asset-profile-output" in graph["metadata"]
+    assert "asset_profile: ${{ steps.prepare.outputs.asset_profile }}" in graph["metadata"]
 
 
 def test_single_publisher_requires_both_successful_builds_and_only_tag_push() -> None:
@@ -49,9 +51,12 @@ def test_single_publisher_requires_both_successful_builds_and_only_tag_push() ->
     assert "always()" not in WORKFLOW
     assert WORKFLOW.count("contents: write") == 1
     assert WORKFLOW.count("GH_TOKEN:") == 1
-    assert "pattern: '*-release-assets'" in publisher
+    assert "name: appimage-release-assets" in publisher
+    assert "name: openrazer-release-assets" in publisher
+    assert "needs.metadata.outputs.asset_profile == 'six-assets'" in publisher
     assert publisher.index("scripts/validate_release_assets.py") < publisher.index("GH_TOKEN:")
     assert "scripts/publish_release_assets.py" in publisher
+    assert 'scripts/validate_release_assets.py release-assets --tag "$GITHUB_REF_NAME"' in publisher
     for forbidden in ("pytest", "makepkg", "buildpython --profile", '-e ".[dev]"'):
         assert forbidden not in publisher
 

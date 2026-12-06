@@ -17,7 +17,7 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from buildpython.openrazer_packages.validation import sha256
-from scripts.prepare_release import prepare_release, promotion
+from scripts.prepare_release import prepare_release, promotion, release_asset_profile
 from scripts.validate_release_assets import validate_release_assets
 
 Gh = Callable[[list[str]], str]
@@ -105,10 +105,13 @@ def publish(
 
     call = repository_call
     version, notes = prepare_release(tag, project_root)
+    profile = release_asset_profile(version.epoch, version.release)
     if notes_file.read_text(encoding="utf-8") != notes:
         raise ValueError("Prepared release notes do not match validated metadata")
     assets = validate_release_assets(
-        directory, project_root / "buildpython/openrazer_packages/pin.conf"
+        directory,
+        project_root / "buildpython/openrazer_packages/pin.conf",
+        profile,
     )
     # A failed read is not treated as 'absent'. List drafts too, and paginate fully.
     # GET /releases/tags/{tag} only returns published releases, so drafts resolve

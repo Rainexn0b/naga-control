@@ -18,6 +18,12 @@ if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from buildpython.openrazer_packages.pin import package_version, read_pin
+from scripts.release_asset_profiles import (
+    APPIMAGE_ONLY_PROFILE,
+    SIX_ASSET_PROFILE,
+    AssetProfile,
+    release_asset_profile,
+)
 
 SAFETY_PREREQUISITES = (
     (
@@ -32,9 +38,38 @@ SAFETY_PREREQUISITES = (
 )
 
 
-def hardware_prerequisites(project_root: Path) -> tuple[tuple[tuple[str, ...], str], ...]:
+def hardware_prerequisites(
+    project_root: Path, profile: AssetProfile | None = None
+) -> tuple[tuple[tuple[str, ...], str], ...]:
     pin = read_pin(project_root / "buildpython/openrazer_packages/pin.conf")
     commit = pin["OPENRAZER_COMMIT"]
+    if profile is None:
+        version = project_version(project_root)
+        profile = release_asset_profile(version.epoch, version.release)
+    package_status = f"Arch packages `{package_version(pin)}`"
+    if profile == SIX_ASSET_PROFILE:
+        package_status += " attached to this release"
+        baseline_text = (
+            f"Requires the custom OpenRazer baseline at `{commit}` "
+            f"(fork `{pin['OPENRAZER_FORK_REPO']}`, branch `{pin['OPENRAZER_BRANCH']}`, "
+            f"{package_status}); no released upstream minimum replaces it. Use compatible "
+            "kernel module, daemon, Python client, udev rules, and metadata. The temporary "
+            "Arch prerequisite bridge is explicitly opt-in; source pinning is not an "
+            "indefinite security freeze."
+        )
+    else:
+        package_status += " are not attached to this app-only release"
+        baseline_text = (
+            f"CI exercised the exact OpenRazer package-build baseline at `{commit}` "
+            f"(fork `{pin['OPENRAZER_FORK_REPO']}`, branch `{pin['OPENRAZER_BRANCH']}`, "
+            f"{package_status}). This is the CI pin, not an exact SHA requirement for "
+            "every app-only install. The application needs an OpenRazer build compatible "
+            "with Naga V3; the optional Arch/CachyOS native-build offer resolves and "
+            f"verifies the current `{pin['OPENRAZER_BRANCH']}` commit at install time, "
+            "which may differ from the CI pin. Use compatible kernel module, daemon, "
+            "Python client, udev rules, and metadata. Package replacement remains "
+            "explicitly opt-in."
+        )
     # Suppress only a complete current requirement, not an incidental SHA mention.
     # Historical/stale package guidance stays untouched and is intentionally augmented.
     markers = (
@@ -44,14 +79,11 @@ def hardware_prerequisites(project_root: Path) -> tuple[tuple[tuple[str, ...], s
         f"`{package_version(pin)}`".casefold(),
         "explicitly opt-in",
     )
+    if profile == APPIMAGE_ONLY_PROFILE:
+        markers += (package_status.casefold(),)
     baseline = (
         markers,
-        f"Requires the custom OpenRazer baseline at `{commit}` "
-        f"(fork `{pin['OPENRAZER_FORK_REPO']}`, branch `{pin['OPENRAZER_BRANCH']}`, "
-        f"Arch packages `{package_version(pin)}` attached to this release); no released "
-        "upstream minimum replaces it. Use compatible kernel module, daemon, Python "
-        "client, udev rules, and metadata. The temporary Arch prerequisite bridge is "
-        "explicitly opt-in; source pinning is not an indefinite security freeze.",
+        baseline_text,
     )
     return (baseline, *SAFETY_PREREQUISITES)
 
@@ -118,6 +150,16 @@ def prepare_release(tag: str, project_root: Path) -> tuple[Version, str]:
         raise ValueError(f"Invalid release tag: {tag!r}") from error
 
     expected_version = project_version(project_root)
+    profile = release_asset_profile(version.epoch, version.release)
+    if profile == APPIMAGE_ONLY_PROFILE:
+        if re.fullmatch(r"v0\.6\.[1-9][0-9]*", tag) is None:
+            raise ValueError(
+                "AppImage-only releases require a canonical unsuffixed v0.6.<patch> tag"
+            )
+        if str(expected_version) != tag[1:]:
+            raise ValueError(
+                "AppImage-only releases require an unsuffixed package version matching the tag"
+            )
     if version != expected_version:
         raise ValueError(f"Tag version {version} does not match package version {expected_version}")
 
@@ -146,7 +188,7 @@ def prepare_release(tag: str, project_root: Path) -> tuple[Version, str]:
     normalized_notes = " ".join(notes.casefold().split())
     missing = [
         text
-        for markers, text in hardware_prerequisites(project_root)
+        for markers, text in hardware_prerequisites(project_root, profile)
         if not all(marker in normalized_notes for marker in markers)
     ]
     if missing:
@@ -163,6 +205,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--project-root", type=Path, default=Path(__file__).resolve().parents[1])
     parser.add_argument("--notes-output", type=Path, required=True)
     parser.add_argument("--github-output", type=Path, default=os.environ.get("GITHUB_OUTPUT"))
+    parser.add_argument(
+        "--asset-profile-output",
+        action="store_true",
+        help="Include the validated asset profile in metadata outputs",
+    )
     parser.add_argument(
         "--published-tags", type=Path, help="Newline-separated published stable release tags"
     )
@@ -184,6 +231,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             f"prerelease={str(prerelease).lower()}\n"
             f"latest={str(latest).lower()}\n"
         )
+        if args.asset_profile_output:
+            outputs += f"asset_profile={release_asset_profile(version.epoch, version.release)}\n"
         if args.github_output is not None:
             with args.github_output.open("a", encoding="utf-8") as destination:
                 destination.write(outputs)

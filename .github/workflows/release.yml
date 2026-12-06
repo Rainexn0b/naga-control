@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 5
     outputs:
       version: ${{ steps.prepare.outputs.version }}
+      asset_profile: ${{ steps.prepare.outputs.asset_profile }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,9 +33,9 @@ jobs:
         id: prepare
         run: |
           if [ "$GITHUB_EVENT_NAME" = push ]; then
-            python scripts/prepare_release.py "$GITHUB_REF_NAME" --notes-output release-notes.md
+            python scripts/prepare_release.py "$GITHUB_REF_NAME" --notes-output release-notes.md --asset-profile-output
           else
-            python scripts/prepare_release.py --validation-only --notes-output release-notes.md
+            python scripts/prepare_release.py --validation-only --notes-output release-notes.md --asset-profile-output
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -190,11 +191,16 @@ jobs:
           path: release-metadata
       - uses: actions/download-artifact@v4
         with:
-          pattern: '*-release-assets'
-          merge-multiple: true
+          name: appimage-release-assets
+          path: release-assets
+      - name: Download OpenRazer packages for the six-asset profile
+        if: needs.metadata.outputs.asset_profile == 'six-assets'
+        uses: actions/download-artifact@v4
+        with:
+          name: openrazer-release-assets
           path: release-assets
       - name: Validate complete set before obtaining publication token
-        run: python scripts/validate_release_assets.py release-assets
+        run: python scripts/validate_release_assets.py release-assets --tag "$GITHUB_REF_NAME"
       - name: Reconcile draft, verify uploaded bytes, then publish (public reruns immutable)
         env:
           GH_TOKEN: ${{ github.token }}
