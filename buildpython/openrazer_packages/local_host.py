@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import os
 import pwd
 import re
 import shutil
 import stat
 import subprocess
+from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -149,12 +151,13 @@ def _which(tool: str) -> bool:
     return shutil.which(tool, path=PATH) is not None
 
 
-def verify_headers(current: str) -> None:
+def verify_headers(current: str) -> bool:
     tree = (KERNEL_BUILD_ROOT / current / "build").resolve(strict=True)
     config = _file(tree / ".config", 0, 4 * 1024**2)
     _file(tree / "Makefile", 0, 4 * 1024**2)
+    clang_kernel = b"CONFIG_CC_IS_CLANG=y" in config.splitlines()
     tools = ["make", "cc", "dkms", "git", "grep"]
-    if b"CONFIG_CC_IS_CLANG=y" in config.splitlines():
+    if clang_kernel:
         tools += [
             "clang",
             "ld.lld",
@@ -169,6 +172,55 @@ def verify_headers(current: str) -> None:
         all(_which(tool) for tool in tools),
         "kernel headers, DKMS, compiler, or required tools are missing",
     )
+    return clang_kernel
+
+
+def package_set(
+    code: Path,
+    source: str,
+    pin_module: Any,
+    validation: Any,
+    workspace: Path,
+    owner: int,
+    environment: dict[str, str],
+    archive_reader: Any,
+) -> tuple[tuple[Path, ...], dict[str, str]]:
+    base = pin_module.read_pin(code / "buildpython/openrazer_packages/pin.conf")
+    pin_ok = base["OPENRAZER_FORK_REPO"] == "Rainexn0b/openrazer" and base["OPENRAZER_COMMIT"] == "6af8abdce9fae433e53ac187615263b43a54e525" and base["OPENRAZER_PKGVER"] + "-" + base["OPENRAZER_PKGREL"] == PACKAGE_VERSION  # fmt: skip
+    _need(pin_ok, "staged package pin is not the authorized local cohort")
+    pin = dict(base)
+    pin["OPENRAZER_COMMIT"] = source
+    names = pin_module.package_filenames(pin)
+    packages = workspace / "build-stage/packages"
+    info = packages.lstat()
+    _need(
+        stat.S_ISDIR(info.st_mode)
+        and info.st_uid == owner
+        and not stat.S_IMODE(info.st_mode) & 0o077,
+        "package directory is not private",
+    )
+    sidecar = "openrazer-arch-packages.sha256"
+    _need(
+        set(os.listdir(packages)) == {*names, sidecar},
+        "package directory is not exactly the staged cohort",
+    )
+    hashes: dict[str, str] = {}
+    for name in names:
+        path, fileinfo = packages / name, (packages / name).lstat()
+        archive_ok = stat.S_ISREG(fileinfo.st_mode) and fileinfo.st_nlink == 1 and fileinfo.st_uid == owner and not stat.S_IMODE(fileinfo.st_mode) & 0o022  # fmt: skip
+        _need(archive_ok, f"unsafe package archive: {name}")
+        with path.open("rb") as stream:
+            hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    side = (packages / sidecar).lstat()
+    sidecar_ok = stat.S_ISREG(side.st_mode) and side.st_nlink == 1 and side.st_uid == owner and not stat.S_IMODE(side.st_mode) & 0o022  # fmt: skip
+    _need(sidecar_ok, "unsafe package checksum sidecar")
+    reader = archive_reader or partial(
+        validation.read_archive, environment=environment, cwd=packages
+    )
+    checked = validation.validate_packages(packages, pin, imports=True, reader=reader, environment=environment)  # fmt: skip
+    expected = (*(packages / name for name in names), packages / sidecar)
+    _need(checked == expected, "canonical package validator returned unexpected paths")
+    return checked, hashes
 
 
 def _imports() -> tuple[bool, bool]:
@@ -240,90 +292,36 @@ def inventory(expected_source: str | None, *, require_managed: bool = False) -> 
     return {"source": stamps[0], "state": "managed"}
 
 
-def _dkms(current: str, managed: bool) -> str | None:
-    result = _run(["/usr/bin/dkms", "status"])
-    _need(
-        result.returncode == 0 and len(result.stdout) <= 256 * 1024, "DKMS inventory is unavailable"
-    )
-    entries = [
-        row
-        for row in result.stdout.decode("ascii", "strict").splitlines()
-        if row.startswith("openrazer-driver/")
-    ]
-    if not managed:
-        _need(not entries, "unowned OpenRazer DKMS state conflicts with absent packages")
-        return None
-    prefix = f"openrazer-driver/3.12.1.pr2904.fix3, {current}, "
-    active = [row for row in entries if row.startswith(prefix)]
-    if (
-        len(active) != 1
-        or re.fullmatch(re.escape(prefix) + r"[A-Za-z0-9_+-]+: installed", active[0]) is None
-        or not all(row.startswith("openrazer-driver/3.12.1.pr2904.fix3, ") for row in entries)
-    ):
-        raise ValueError("exact running-kernel OpenRazer DKMS record is not installed")
-    return active[0]
-
-
-def _module(module: str, current: str) -> dict[str, Any] | None:
-    result = _run(["/usr/bin/modinfo", "-k", current, "-n", module])
-    if result.returncode:
-        error = result.stderr.decode("utf-8", "replace")
-        _need(
-            not result.stdout
-            and re.search(rf"Module {re.escape(module)} not found\.?\s*$", error) is not None,
-            f"modinfo could not verify {module}",
-        )
-        return None
-    raw = result.stdout.decode("utf-8", "strict")
-    _need(raw.endswith("\n") and raw.count("\n") == 1, f"invalid modinfo path for {module}")
-    path = Path(raw[:-1])
-    _need(path.is_absolute() and ".." not in path.parts, f"unsafe module path: {module}")
-    root = (MODULE_ROOT / current).resolve(strict=True)
-    dkms = (root / "updates/dkms").resolve(strict=True)
-    info = path.lstat()
-    _need(
-        stat.S_ISREG(info.st_mode) and info.st_nlink == 1,
-        f"module path is a symlink or non-file: {module}",
-    )
-    real = path.resolve(strict=True)
-    _need(real.is_relative_to(dkms), f"{module} is not installed under current-kernel updates/dkms")
-    info = real.lstat()
-    _need(
-        stat.S_ISREG(info.st_mode)
-        and info.st_nlink == 1
-        and info.st_uid == MODULE_OWNER
-        and not stat.S_IMODE(info.st_mode) & 0o022,
-        f"unsafe installed module file: {module}",
-    )
-    return {
-        "path": str(real),
-        "dev": info.st_dev,
-        "ino": info.st_ino,
-        "size": info.st_size,
-        "mtime_ns": info.st_mtime_ns,
-        "ctime_ns": info.st_ctime_ns,
-    }
-
-
 def snapshot(current: str, cohort: dict[str, Any]) -> dict[str, Any]:
-    managed = cohort["state"] == "managed"
-    dkms = _dkms(current, managed)
-    modules = {name: _module(name, current) for name in MODULES}
-    _need(
-        all(modules.values()) if managed else not any(modules.values()),
-        "module files conflict with the installed cohort",
+    from . import local_dkms
+
+    return local_dkms.snapshot(
+        current,
+        cohort,
+        run=_run,
+        module_root=MODULE_ROOT,
+        module_owner=MODULE_OWNER,
+        version=PACKAGE_VERSION.removesuffix("-1"),
     )
-    return {"dkms": dkms, "inventory": cohort, "kernel": current, "modules": modules}
+
+
+def probe_snapshot(current: str, cohort: dict[str, Any]) -> dict[str, Any]:
+    from . import local_dkms
+
+    return local_dkms.probe_snapshot(
+        current,
+        cohort,
+        run=_run,
+        module_root=MODULE_ROOT,
+        module_owner=MODULE_OWNER,
+        version=PACKAGE_VERSION.removesuffix("-1"),
+    )
 
 
 def modules_fresh(before: dict[str, Any], after: dict[str, Any], since: int) -> bool:
-    for name in MODULES:
-        old, new = before["modules"][name], after["modules"][name]
-        if new is None or new["ctime_ns"] < since:
-            return False
-        if old is not None and old["ctime_ns"] >= new["ctime_ns"]:
-            return False
-    return True
+    from . import local_dkms
+
+    return local_dkms.modules_fresh(before, after, since)
 
 
 def naga_inactive(home: Path) -> None:

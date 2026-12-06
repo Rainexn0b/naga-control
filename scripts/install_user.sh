@@ -48,6 +48,7 @@ LOCAL_TARGET_COMMIT=""
 LOCAL_REASON=""
 LOCAL_CANDIDATE_READY=0
 LOCAL_APPLY_ARGS=()
+LOCAL_DKMS_STATUS=""
 RESTART_SERVICE=0
 SERVICE_MANAGER_REQ="auto"
 SERVICE_MANAGER=""
@@ -661,6 +662,9 @@ sys.stdout.write("LOCAL-STAMPS-V1:" + " ".join(values))
 local_profile_tag() {
   [[ "$VERSION" =~ ^v0\.6\.[1-9][0-9]*$ ]]
 }
+local_repair_profile_tag() {
+  [[ "$VERSION" =~ ^v0\.6\.([2-9]|[1-9][0-9]+)$ ]]
+}
 ensure_local_stage_helper() {
   LOCAL_STAGE_HELPER="$STAGE/stage_openrazer_local.py"
   curl -fsSL -o "$LOCAL_STAGE_HELPER" \
@@ -695,6 +699,44 @@ resolve_local_target() {
     return 1
   }
   LOCAL_TARGET_COMMIT="$resolved"
+}
+set_local_apply_args() {
+  LOCAL_APPLY_ARGS=(--version "$VERSION" --workspace "$LOCAL_WORKSPACE" --state-dir "$STATE_DIR")
+  [ -z "$LOCAL_INSTALLED_COMMIT" ] || LOCAL_APPLY_ARGS+=(--installed-commit "$LOCAL_INSTALLED_COMMIT")
+}
+ensure_local_apply_helper() {
+  LOCAL_APPLY_HELPER="$STAGE/apply_openrazer_local.py"
+  if [ -e "$LOCAL_APPLY_HELPER" ] || [ -L "$LOCAL_APPLY_HELPER" ]; then
+    [ -f "$LOCAL_APPLY_HELPER" ] && [ ! -L "$LOCAL_APPLY_HELPER" ] && [ -s "$LOCAL_APPLY_HELPER" ] \
+      || { LOCAL_REASON="tagged local-apply helper is missing or empty"; return 1; }
+  else
+    curl -fsSL -o "$LOCAL_APPLY_HELPER" \
+      "https://raw.githubusercontent.com/$REPO/refs/tags/$VERSION/scripts/apply_openrazer_local.py" \
+      || { LOCAL_REASON="could not fetch the tagged local-apply helper"; return 1; }
+  fi
+  [ -f "$LOCAL_APPLY_HELPER" ] && [ ! -L "$LOCAL_APPLY_HELPER" ] && [ -s "$LOCAL_APPLY_HELPER" ] \
+    || { LOCAL_REASON="tagged local-apply helper is missing or empty"; return 1; }
+  set_local_apply_args
+}
+probe_local_dkms_state() {
+  local output="$STAGE/local-dkms-probe" ready="$STAGE/local-dkms-ready"
+  local missing="$STAGE/local-dkms-missing"
+  LOCAL_INSTALLED_COMMIT="$LOCAL_COHORT_COMMIT"
+  ensure_local_apply_helper \
+    || die "same-source OpenRazer DKMS probe unavailable: $LOCAL_REASON; no build, service change, or AppImage replacement"
+  if ! /usr/bin/python3 -I -B "$LOCAL_APPLY_HELPER" probe "${LOCAL_APPLY_ARGS[@]}" \
+    > "$output" 2>"$STAGE/local-probe.err"; then
+    die "same-source OpenRazer DKMS probe failed; no build, service change, or AppImage replacement"
+  fi
+  printf 'ready\n' > "$ready"
+  printf 'missing\n' > "$missing"
+  if cmp -s "$output" "$ready"; then
+    LOCAL_DKMS_STATUS="ready"
+  elif cmp -s "$output" "$missing"; then
+    LOCAL_DKMS_STATUS="missing"
+  else
+    die "same-source OpenRazer DKMS probe returned an invalid result; no build, service change, or AppImage replacement"
+  fi
 }
 prepare_local_candidate() {
   LOCAL_CANDIDATE_READY=0
@@ -737,19 +779,23 @@ consent_local_build() {
     *) LOCAL_REASON="local OpenRazer build declined; packages, group, and daemon remain unchanged"; return 1 ;;
   esac
 }
+consent_local_repair() {
+  local answer=""
+  [ -t 0 ] || { LOCAL_REASON="repair consent requires a terminal"; return 1; }
+  log "Installed OpenRazer source matches the target, but the active kernel DKMS module is missing; reinstalling the same package version is legitimate."
+  read -r -p "Rebuild and reinstall the matching OpenRazer cohort for the active kernel? [y/N] " answer || true
+  case "$answer" in
+    [yY]|[yY][eE][sS]) ;;
+    *) LOCAL_REASON="same-source DKMS repair declined"; return 1 ;;
+  esac
+}
 build_and_preflight_local() {
   local build_args=(build --version "$VERSION" --workspace "$LOCAL_WORKSPACE")
-  LOCAL_APPLY_HELPER="$STAGE/apply_openrazer_local.py"
   if ! /usr/bin/python3 -I -B "$LOCAL_STAGE_HELPER" "${build_args[@]}"; then
     die "consented local OpenRazer build failed; no Naga service stop or AppImage replacement occurred"
   fi
-  curl -fsSL -o "$LOCAL_APPLY_HELPER" \
-    "https://raw.githubusercontent.com/$REPO/refs/tags/$VERSION/scripts/apply_openrazer_local.py" \
-    || die "could not fetch tagged local-apply helper; build completed but Naga is unchanged"
-  [ -f "$LOCAL_APPLY_HELPER" ] && [ ! -L "$LOCAL_APPLY_HELPER" ] && [ -s "$LOCAL_APPLY_HELPER" ] \
-    || die "tagged local-apply helper is missing or empty; build completed but Naga is unchanged"
-  LOCAL_APPLY_ARGS=(--version "$VERSION" --workspace "$LOCAL_WORKSPACE" --state-dir "$STATE_DIR")
-  [ -z "$LOCAL_INSTALLED_COMMIT" ] || LOCAL_APPLY_ARGS+=(--installed-commit "$LOCAL_INSTALLED_COMMIT")
+  ensure_local_apply_helper \
+    || die "$LOCAL_REASON; build completed but Naga is unchanged"
   /usr/bin/python3 -I -B "$LOCAL_APPLY_HELPER" preflight "${LOCAL_APPLY_ARGS[@]}" \
     || die "local OpenRazer transaction preflight failed; Naga is unchanged and no service stop occurred"
   OPENRAZER_HELPER_KIND="local"
@@ -2096,7 +2142,20 @@ elif local_profile_tag; then
     fi
     local_app_only
   elif [ "$LOCAL_CANDIDATE_READY" -eq 0 ]; then
-    log "app-only install: managed OpenRazer cohort already matches exact target source commit $LOCAL_TARGET_COMMIT; backend unchanged. Installer success does not establish hardware readiness."
+    if local_repair_profile_tag; then
+      probe_local_dkms_state
+      if [ "$LOCAL_DKMS_STATUS" = "missing" ]; then
+        if ! consent_local_repair; then
+          log "same-source DKMS repair not accepted; app, service, and OpenRazer packages remain unchanged"
+          exit 0
+        fi
+        build_and_preflight_local
+      else
+        log "app-only install: managed OpenRazer cohort already matches exact target source commit $LOCAL_TARGET_COMMIT and active-kernel DKMS state is ready; backend unchanged. Installer success does not establish hardware readiness."
+      fi
+    else
+      log "app-only install: managed OpenRazer cohort already matches exact target source commit $LOCAL_TARGET_COMMIT; backend unchanged. Installer success does not establish hardware readiness."
+    fi
   elif ! consent_local_build; then
     local_app_only
   else

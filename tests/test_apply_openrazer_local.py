@@ -197,7 +197,7 @@ class Pilot:
         host.MODULE_OWNER = os.geteuid()
         host.MODULE_ROOT, host.KERNEL_BUILD_ROOT = self.modules, self.root / "kernel-build"
 
-        def verify_headers(_kernel: str) -> None: pass  # fmt: skip
+        def verify_headers(_kernel: str) -> bool: return True  # fmt: skip
 
         host.verify_headers = verify_headers
         host.RUNNER = self.run
@@ -242,7 +242,7 @@ class Pilot:
         if command[0] == "/usr/bin/git":
             return subprocess.CompletedProcess(command, 0, (SOURCE + "\n").encode(), b"")
         if command[:2] == ["/bin/sh", str(self.workspace / "code/buildpython/openrazer_packages/dkms-make")]:  # fmt: skip
-            return subprocess.CompletedProcess(command, int(self.fail_compile), b"", b"")
+            return subprocess.CompletedProcess(command, int(self.fail_compile or command[2:] != [KERNEL, "LLVM=1"]), b"", b"")  # fmt: skip
         if command[:3] == ["/usr/bin/systemctl", "--user", "show"]:
             return subprocess.CompletedProcess(command, 0, b"inactive\n", b"")
         if command[0] == "/usr/bin/id":

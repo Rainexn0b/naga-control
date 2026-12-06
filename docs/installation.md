@@ -39,6 +39,33 @@ channel; the selected tag supplies both. `NAGA_CONTROL_BOOTSTRAP_REF` and
 version cannot diverge. To pin either channel, omit `--prerelease` and use
 the explicit tags below.
 
+### v0.6.2 testing prerelease
+
+Check [GitHub releases](https://github.com/Rainexn0b/naga-control/releases)
+first. Once v0.6.2 is published, retest with the same public README command,
+from outside both checkouts and as the normal desktop user:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
+```
+
+Confirm that the prerelease selector chose v0.6.2; if it did not, stop rather
+than pinning a different channel or release. Do not add `--install-openrazer`
+or set `NAGA_CONTROL_INSTALL_OPENRAZER`; the ordinary command exercises the
+default-no repair consent on the qualifying managed exact Arch/CachyOS state
+where active-kernel DKMS is unambiguously missing. A healthy matching backend
+stays unchanged.
+
+The candidate compiles the exact staged source for the active kernel before
+stopping Naga, passing `LLVM=1` for a Clang-configured kernel. There is no
+automatic restart, retry, or rollback. After a completed package transaction,
+reboot and verify fresh current-kernel DKMS/module state and consistent source
+stamps before physical testing, one transport at a time. App verification does
+not establish hardware readiness. See the
+[v0.6.2 notes](release-notes.md#v062-testing-prerelease);
+the two-asset appimage-only profile does not alter stable or v0.6.0/v0.6.1
+behavior.
+
 ### v0.6.1 testing prerelease
 
 Check [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for

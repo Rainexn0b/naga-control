@@ -184,6 +184,7 @@ def test_module_outside_dkms_tree_is_rejected(
     outside.parent.mkdir()
     outside.write_bytes(b"module")
     monkeypatch.setattr(host, "MODULE_ROOT", tmp_path / "modules")
+    monkeypatch.setattr(host, "MODULE_OWNER", os.geteuid())
 
     def run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
         if command[:2] == ["/usr/bin/dkms", "status"]:
@@ -194,3 +195,147 @@ def test_module_outside_dkms_tree_is_rejected(
     monkeypatch.setattr(host, "RUNNER", run)
     with pytest.raises(ValueError, match="updates/dkms"):
         host.snapshot(KERNEL, {"source": OLD, "state": "managed"})
+
+
+def test_repair_probe_distinguishes_stale_index_from_real_active_modules(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules = tmp_path / "modules"
+    root = modules / KERNEL
+    dkms = root / "updates/dkms"
+    dkms.mkdir(parents=True)
+    paths = {name: dkms / f"{name}.ko.zst" for name in host.MODULES}
+    monkeypatch.setattr(host, "MODULE_ROOT", modules)
+    monkeypatch.setattr(host, "MODULE_OWNER", os.geteuid())
+    row = "openrazer-driver/3.12.1.pr2904.fix3, 6.18.60-2-cachyos-lts, x86_64: installed\n"
+
+    def run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[:2] == ["/usr/bin/dkms", "status"]:
+            return subprocess.CompletedProcess(command, 0, row.encode(), b"")
+        return subprocess.CompletedProcess(command, 0, f"{paths[command[-1]]}\n".encode(), b"")
+
+    monkeypatch.setattr(host, "RUNNER", run)
+    cohort = {"source": TARGET, "state": "managed"}
+    result = host.probe_snapshot(KERNEL, cohort)
+    assert result["state"] == "missing"
+    assert result["dkms"] is None and result["dkms_rows"] == [row.rstrip("\n")]
+    assert result["modules"] == dict.fromkeys(host.MODULES)
+
+    paths["razermouse"].write_bytes(b"stale real module")
+    with pytest.raises(ValueError, match="module files exist"):
+        host.probe_snapshot(KERNEL, cohort)
+
+
+def test_repair_probe_rejects_unknown_dkms_rows_and_foreign_module_paths(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules = tmp_path / "modules"
+    dkms = modules / KERNEL / "updates/dkms"
+    dkms.mkdir(parents=True)
+    monkeypatch.setattr(host, "MODULE_ROOT", modules)
+    monkeypatch.setattr(host, "MODULE_OWNER", os.geteuid())
+    foreign = tmp_path / "razerkbd.ko"
+    row = b"openrazer-driver/3.12.1.pr2904.fix4, 6.18.60-2-cachyos-lts, x86_64: installed\n"
+
+    def run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[:2] == ["/usr/bin/dkms", "status"]:
+            return subprocess.CompletedProcess(command, 0, row, b"")
+        return subprocess.CompletedProcess(command, 0, f"{foreign}\n".encode(), b"")
+
+    monkeypatch.setattr(host, "RUNNER", run)
+    with pytest.raises(ValueError, match="unknown OpenRazer DKMS"):
+        host.probe_snapshot(KERNEL, {"source": TARGET, "state": "managed"})
+
+    def exact_row(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[:2] == ["/usr/bin/dkms", "status"]:
+            valid = (
+                b"openrazer-driver/3.12.1.pr2904.fix3, 6.18.60-2-cachyos-lts, x86_64: installed\n"
+            )
+            return subprocess.CompletedProcess(command, 0, valid, b"")
+        return subprocess.CompletedProcess(command, 0, f"{foreign}\n".encode(), b"")
+
+    monkeypatch.setattr(host, "RUNNER", exact_row)
+    with pytest.raises(ValueError, match="current-kernel updates/dkms"):
+        host.probe_snapshot(KERNEL, {"source": TARGET, "state": "managed"})
+
+    alias = tmp_path / "module-alias"
+    alias.symlink_to(modules, target_is_directory=True)
+
+    def aliased_row(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[:2] == ["/usr/bin/dkms", "status"]:
+            valid = (
+                b"openrazer-driver/3.12.1.pr2904.fix3, 6.18.60-2-cachyos-lts, x86_64: installed\n"
+            )
+            return subprocess.CompletedProcess(command, 0, valid, b"")
+        path = alias / KERNEL / "updates/dkms" / f"{command[-1]}.ko.zst"
+        return subprocess.CompletedProcess(command, 0, f"{path}\n".encode(), b"")
+
+    monkeypatch.setattr(host, "RUNNER", aliased_row)
+    with pytest.raises(ValueError, match="current-kernel updates/dkms"):
+        host.probe_snapshot(KERNEL, {"source": TARGET, "state": "managed"})
+
+
+def test_repair_probe_rejects_symlinked_module_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    modules = tmp_path / "modules"
+    dkms = modules / KERNEL / "updates/dkms"
+    dkms.mkdir(parents=True)
+    external = tmp_path / "external"
+    external.mkdir()
+    dkms.rmdir()
+    dkms.symlink_to(external, target_is_directory=True)
+    monkeypatch.setattr(host, "MODULE_ROOT", modules)
+    monkeypatch.setattr(host, "MODULE_OWNER", os.geteuid())
+
+    def run(command: list[str], **_kwargs: Any) -> subprocess.CompletedProcess[bytes]:
+        if command[:2] == ["/usr/bin/dkms", "status"]:
+            row = b"openrazer-driver/3.12.1.pr2904.fix3, 6.18.60-2-cachyos-lts, x86_64: installed\n"
+            return subprocess.CompletedProcess(command, 0, row, b"")
+        path = dkms / f"{command[-1]}.ko.zst"
+        return subprocess.CompletedProcess(command, 0, f"{path}\n".encode(), b"")
+
+    monkeypatch.setattr(host, "RUNNER", run)
+    with pytest.raises(ValueError, match="unsafe OpenRazer module directory"):
+        host.probe_snapshot(KERNEL, {"source": TARGET, "state": "managed"})
+
+
+def test_verify_headers_adds_llvm_tools_for_clang_kernel(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    tree = tmp_path / "headers/build"
+    tree.mkdir(parents=True)
+    (tree / ".config").touch()
+    (tree / "Makefile").touch()
+    monkeypatch.setattr(host, "KERNEL_BUILD_ROOT", tmp_path)
+    config = [b"CONFIG_CC_IS_CLANG=y\n"]
+
+    def read_header_file(path: Path, _owner: int, _limit: int) -> bytes:
+        return config[0] if path.name == ".config" else b""
+
+    monkeypatch.setattr(host, "_file", read_header_file)
+    tools: list[str] = []
+
+    def which(tool: str) -> bool:
+        tools.append(tool)
+        return True
+
+    monkeypatch.setattr(host, "_which", which)
+
+    assert host.verify_headers("headers") is True
+    assert set(
+        (
+            "clang",
+            "ld.lld",
+            "llvm-ar",
+            "llvm-nm",
+            "llvm-objcopy",
+            "llvm-objdump",
+            "llvm-readelf",
+            "llvm-strip",
+        )
+    ) <= set(tools)
+    tools.clear()
+    config[0] = b"CONFIG_CC_IS_GCC=y\n"
+    assert host.verify_headers("headers") is False
+    assert set(tools) == {"make", "cc", "dkms", "git", "grep"}

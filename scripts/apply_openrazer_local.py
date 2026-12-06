@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib
 import importlib.util
 import json
@@ -17,14 +16,12 @@ import sys
 import time
 from collections.abc import Callable, Generator, Sequence
 from contextlib import contextmanager
-from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
 _VERSIONS = re.compile(r"v0\.6\.(?:[1-9][0-9]*)")
 _BASE_SOURCE = "6af8abdce9fae433e53ac187615263b43a54e525"
 _OLD_SOURCES = {"571c9ae3544e411dcdc9bab6a2780b1c66e4f5b3", _BASE_SOURCE}
-_PKGVER = "3.12.1.pr2904.fix3-1"
 _STAGE_NAME = "stage_openrazer_local.py"
 _WORKSPACE_NAME = "openrazer-workspace"
 _PATH = "/usr/bin:/bin:/usr/sbin:/sbin"
@@ -105,7 +102,7 @@ def _runtime_paths(args: argparse.Namespace, host: Any) -> tuple[Path, Path, Pat
         _VERSIONS.fullmatch(args.version) is not None, "version must be a canonical v0.6.[1+] tag"
     )
     old = args.installed_commit
-    _need(old is None or old in _OLD_SOURCES, "installed commit is not a known compatible cohort")
+    _need(old is None or re.fullmatch(r"[0-9a-f]{40}", old) is not None, "installed commit must be a lowercase SHA")  # fmt: skip
     state = _absolute(args.state_dir, "state directory")
     workspace = _absolute(args.workspace, "workspace")
     uid, home = host.verify_user_state(state)
@@ -121,7 +118,9 @@ def _runtime_paths(args: argparse.Namespace, host: Any) -> tuple[Path, Path, Pat
 
 
 @contextmanager
-def _trusted(workspace: Path, version: str, owner: int) -> Generator[tuple[Any, ...], None, None]:
+def _trusted(
+    workspace: Path, version: str, owner: int, *, built: bool = True
+) -> Generator[tuple[Any, ...], None, None]:
     helper = Path(__file__)
     folder = helper.parent
     _need(
@@ -145,7 +144,7 @@ def _trusted(workspace: Path, version: str, owner: int) -> Generator[tuple[Any, 
     sys.modules[spec.name] = stage
     try:
         spec.loader.exec_module(stage)
-        code, recipe, source = stage.verify_staged_payload(version, workspace, built=True)
+        code, recipe, source = stage.verify_staged_payload(version, workspace, built=built)
         with stage.staged_package(code, recipe) as namespace:
             pin = importlib.import_module(namespace + ".openrazer_packages.pin")
             validation = importlib.import_module(namespace + ".openrazer_packages.validation")
@@ -156,51 +155,6 @@ def _trusted(workspace: Path, version: str, owner: int) -> Generator[tuple[Any, 
             yield stage, code, recipe, source, pin, validation, host
     finally:
         sys.modules.pop(spec.name, None)
-
-
-def _package_set(
-    code: Path,
-    source: str,
-    pin_module: Any,
-    validation: Any,
-    workspace: Path,
-    owner: int,
-) -> tuple[tuple[Path, ...], dict[str, str]]:
-    base = pin_module.read_pin(code / "buildpython/openrazer_packages/pin.conf")
-    pin_ok = base["OPENRAZER_FORK_REPO"] == "Rainexn0b/openrazer" and base["OPENRAZER_COMMIT"] == _BASE_SOURCE and base["OPENRAZER_PKGVER"] + "-" + base["OPENRAZER_PKGREL"] == _PKGVER  # fmt: skip
-    _need(pin_ok, "staged package pin is not the authorized local cohort")
-    pin = dict(base)
-    pin["OPENRAZER_COMMIT"] = source
-    names = pin_module.package_filenames(pin)
-    packages = workspace / "build-stage/packages"
-    info = packages.lstat()
-    _need(
-        stat.S_ISDIR(info.st_mode)
-        and info.st_uid == owner
-        and not stat.S_IMODE(info.st_mode) & 0o077,
-        "package directory is not private",
-    )
-    sidecar = "openrazer-arch-packages.sha256"
-    _need(
-        set(os.listdir(packages)) == {*names, sidecar},
-        "package directory is not exactly the staged cohort",
-    )
-    hashes: dict[str, str] = {}
-    for name in names:
-        path, fileinfo = packages / name, (packages / name).lstat()
-        archive_ok = stat.S_ISREG(fileinfo.st_mode) and fileinfo.st_nlink == 1 and fileinfo.st_uid == owner and not stat.S_IMODE(fileinfo.st_mode) & 0o022  # fmt: skip
-        _need(archive_ok, f"unsafe package archive: {name}")
-        with path.open("rb") as stream:
-            hashes[name] = hashlib.file_digest(stream, "sha256").hexdigest()
-    side = (packages / sidecar).lstat()
-    sidecar_ok = stat.S_ISREG(side.st_mode) and side.st_nlink == 1 and side.st_uid == owner and not stat.S_IMODE(side.st_mode) & 0o022  # fmt: skip
-    _need(sidecar_ok, "unsafe package checksum sidecar")
-    env = _build_env(workspace / "build-stage")
-    reader = _ARCHIVE_READER or partial(validation.read_archive, environment=env, cwd=packages)
-    checked = validation.validate_packages(packages, pin, imports=True, reader=reader, environment=env)  # fmt: skip
-    expected = (*(packages / name for name in names), packages / sidecar)
-    _need(checked == expected, "canonical package validator returned unexpected paths")
-    return checked, hashes
 
 
 def _kernel_source(code: Path, build: Path, source: str) -> Path:
@@ -226,11 +180,46 @@ def _kernel_source(code: Path, build: Path, source: str) -> Path:
     return tree
 
 
-def _host_snapshot(host: Any, installed: str | None) -> tuple[str, dict[str, Any]]:
+def _package_set(code: Path, source: str, pin: Any, validation: Any, workspace: Path, owner: int, host: Any = None) -> tuple[tuple[Path, ...], dict[str, str]]:  # fmt: skip
+    adapter = host or importlib.import_module("buildpython.openrazer_packages.local_host")
+    return adapter.package_set(code, source, pin, validation, workspace, owner, _build_env(workspace / "build-stage"), _ARCHIVE_READER)  # fmt: skip
+
+
+def _host_snapshot(
+    host: Any, installed: str | None, repair_source: str | None = None
+) -> tuple[str, dict[str, Any], bool]:
     kernel = host.kernel()
-    host.verify_headers(kernel)
-    cohort = host.inventory(installed)
-    return kernel, host.snapshot(kernel, cohort)
+    clang_kernel = host.verify_headers(kernel)
+    expected = repair_source if repair_source is not None else installed
+    cohort = host.inventory(expected, require_managed=repair_source is not None)
+    snapshot = host.probe_snapshot if repair_source is not None else host.snapshot
+    return kernel, snapshot(kernel, cohort), clang_kernel
+
+
+def _repair_mode(version: str, installed: str | None, source: str) -> bool:
+    repair = version != "v0.6.1" and installed == source
+    _need(
+        installed is None or installed in _OLD_SOURCES or repair,
+        "installed commit is not a known compatible cohort",
+    )
+    return repair
+
+
+def _probe(args: argparse.Namespace) -> int:
+    _need(args.version != "v0.6.1", "repair probe requires v0.6.2 or newer")
+    with _trusted(
+        _absolute(args.workspace, "workspace"), args.version, os.geteuid(), built=False
+    ) as ctx:
+        _stage, _code, _recipe, source, _pin, _validation, host = ctx
+        _workspace, state, _home, uid, installed = _runtime_paths(args, host)
+        _need(installed == source, "installed commit does not match the resolved target")
+        _repair_mode(args.version, installed, source)
+        host.verify_installer_lock(state, uid)
+        cohort = host.inventory(source, require_managed=True)
+        snapshot = host.probe_snapshot(host.kernel(), cohort)
+        _need(snapshot["inventory"] == {"source": source, "state": "managed"}, "installed cohort differs from resolved target")  # fmt: skip
+        print(snapshot["state"])
+    return 0
 
 
 def _build_env(build: Path) -> dict[str, str]:
@@ -247,18 +236,23 @@ def _preflight(args: argparse.Namespace) -> int:
     with _trusted(_absolute(args.workspace, "workspace"), args.version, os.geteuid()) as ctx:
         _stage, code, recipe, source, pin, validation, host = ctx
         workspace, state, _home, uid, installed = _runtime_paths(args, host)
+        repair = _repair_mode(args.version, installed, source)
         host.verify_installer_lock(state, uid)
-        _, hashes = _package_set(code, source, pin, validation, workspace, uid)
-        kernel, before = _host_snapshot(host, installed)
+        _, hashes = _package_set(code, source, pin, validation, workspace, uid, host)
+        kernel, before, clang_kernel = _host_snapshot(host, installed, source if repair else None)
+        _need(not repair or before["state"] == "missing", "repair preflight requires a missing active-kernel installation")  # fmt: skip
         build = workspace / "build-stage"
         tree = _kernel_source(code, build, source)
-        record: dict[str, Any] = {"archives": hashes, "compile": "pending", "dkms": before, "kernel": kernel, "recipe": recipe, "schema": 1, "source": source, "version": args.version}  # fmt: skip
+        record: dict[str, Any] = {"archives": hashes, "compile": "pending", "dkms": before, "kernel": kernel, "recipe": recipe, "repair": repair, "schema": 1, "source": source, "version": args.version}  # fmt: skip
         path = build / "naga-dkms-preflight.json"
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600)  # fmt: skip
         try:
             _write_fd(fd, _json(record))
             try:
-                result = _run(["/bin/sh", str(code / "buildpython/openrazer_packages/dkms-make"), kernel], env=_build_env(build), cwd=tree, timeout=900)  # fmt: skip
+                command = ["/bin/sh", str(code / "buildpython/openrazer_packages/dkms-make"), kernel]  # fmt: skip
+                if clang_kernel:
+                    command.append("LLVM=1")
+                result = _run(command, env=_build_env(build), cwd=tree, timeout=900)
                 _need(
                     result.returncode == 0,
                     f"running-kernel DKMS compile failed ({result.returncode})",
@@ -315,15 +309,17 @@ def _apply(args: argparse.Namespace) -> int:
     with _trusted(_absolute(args.workspace, "workspace"), args.version, os.geteuid()) as ctx:
         _stage, code, recipe, source, pin, validation, host = ctx
         workspace, state, home, uid, installed = _runtime_paths(args, host)
+        repair = _repair_mode(args.version, installed, source)
         host.verify_installer_lock(state, uid)
         host.naga_inactive(home)
-        files, hashes = _package_set(code, source, pin, validation, workspace, uid)
+        files, hashes = _package_set(code, source, pin, validation, workspace, uid, host)
         build = workspace / "build-stage"
         receipt = _read_json(build / "naga-dkms-preflight.json", uid)
-        receipt_ok = receipt.get("schema") == 1 and receipt.get("version") == args.version and receipt.get("recipe") == recipe and receipt.get("source") == source and receipt.get("archives") == hashes and receipt.get("compile") == "passed"  # fmt: skip
+        receipt_ok = receipt.get("schema") == 1 and receipt.get("version") == args.version and receipt.get("recipe") == recipe and receipt.get("source") == source and receipt.get("archives") == hashes and receipt.get("compile") == "passed" and receipt.get("repair") is repair  # fmt: skip
         _need(receipt_ok, "running-kernel build receipt is missing, failed, stale, or changed")
         _kernel_source(code, build, source)
-        kernel, current = _host_snapshot(host, installed)
+        kernel, current, _clang_kernel = _host_snapshot(host, installed, source if repair else None)
+        _need(not repair or current["state"] == "missing", "repair state became ready or unknown after preflight")  # fmt: skip
         _need(
             kernel == receipt.get("kernel") and current == receipt.get("dkms"),
             "kernel or installed OpenRazer/DKMS/module state drifted after preflight",
@@ -376,18 +372,20 @@ def _apply(args: argparse.Namespace) -> int:
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    for action in ("preflight", "apply"):
+    for action in ("probe", "preflight", "apply"):
         command = commands.add_parser(action)
         command.add_argument("--version", required=True)
         command.add_argument("--workspace", required=True)
         command.add_argument("--state-dir", required=True)
-        command.add_argument("--installed-commit")
+        command.add_argument("--installed-commit", required=action == "probe")
     return parser
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "probe":
+            return _probe(args)
         return _preflight(args) if args.command == "preflight" else _apply(args)
     except Exception as error:
         print(f"error: {type(error).__name__}: {error}", file=sys.stderr)

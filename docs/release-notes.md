@@ -1,12 +1,40 @@
 # Release Notes
 
 The root [changelog.md](../changelog.md) is the authoritative versioned release
-history. It contains Unreleased and the dated 0.6.1, 0.6.0, 0.5.2, 0.5.1, 0.5.0,
-0.4.0, 0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for current publication status.
+history. It contains Unreleased and the dated 0.6.2, 0.6.1, 0.6.0, 0.5.2,
+0.5.1, 0.5.0, 0.4.0, 0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for
+current publication status.
 Release publishing extracts only the
 matching version section via `scripts/prepare_release.py`, not this overview
 or the entire changelog. The v0.5.1 and v0.5.0 GitHub bodies use their matching
 `## [0.5.1]` and `## [0.5.0]` sections of the root changelog.
+
+## v0.6.2 (testing prerelease)
+
+See [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status. The generated body is the matching
+[`## [0.6.2]` changelog section](../changelog.md#062---2026-12-06).
+
+### Candidate scope and repair
+
+- Root cause of the v0.6.1 Clang-DKMS install failure: vendor DKMS passed its
+  optional `LLVM=1` argument to the packaged wrapper, which rejected it. The
+  corrected wrapper accepts it, and the pre-stop compile check now tests the
+  same argument for a Clang-configured kernel. It selects Clang mode from
+  `CONFIG_CC_IS_CLANG=y` and invokes
+  `make KERNELDIR="$kerneldir" LLVM=1 driver` (or without `LLVM=1` for GCC).
+- On a managed exact Arch/CachyOS host with pacman and the systemd user
+  manager only, the candidate offers default-no same-source repair when
+  active-kernel DKMS is unambiguously missing, even when a stale module index
+  names files that are absent. A healthy matching installation remains unchanged.
+- The appimage-only prerelease profile has just
+  `Naga-Control-x86_64.AppImage` and its `.sha256` sidecar. Stable releases and
+  v0.6.0/v0.6.1 notes and behavior are unchanged. This candidate adds no Dock
+  pairing or automatic transport priority.
+- No automatic restart, retry, or rollback is provided. After a completed
+  package transaction, reboot and verify fresh current-kernel DKMS/module state
+  and matching source stamps before physical testing, one transport at a time.
+  App verification is not hardware readiness; no physical test pass is claimed.
 
 ## v0.6.1 (testing prerelease)
 

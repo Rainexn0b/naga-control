@@ -21,7 +21,7 @@ _python_minor=$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.ver
 _python_next=$(python -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor + 1}")')
 source=("openrazer::git+https://github.com/$OPENRAZER_FORK_REPO.git#commit=$_commit"
         'dkms-make' 'openrazer.conf')
-sha256sums=('SKIP' 'd1f17964d91e832af2aaaf5c742ae99388b5848d5b076f0d024e7c3d8c30d553'
+sha256sums=('SKIP' '648416337e29d9dc620f4194eced8d26e30d260e6fd6fee7f8cfc3d14758e16f'
             '18499b8197d0d6d704311f7c15379db6a78ea6472331a5a821632d94ce232206')
 
 prepare() {

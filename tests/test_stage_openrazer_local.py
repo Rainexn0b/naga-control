@@ -181,7 +181,7 @@ def test_resolve_uses_exact_tag_sha_and_allowlisted_raw_sources(
     )
     assert {
         path.name for path in (workspace / "code/buildpython/openrazer_packages").iterdir()
-    } == {Path(path).name for path in REQUIRED[1:]}
+    } == {Path(path).name for path in REQUIRED[1:]} | {"local_dkms.py"}
 
 
 @pytest.mark.parametrize(

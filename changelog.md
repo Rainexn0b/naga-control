@@ -18,6 +18,42 @@ installing or upgrading.
 
 ### Fixed
 
+## [0.6.2] - 2026-12-06
+
+This opt-in testing prerelease addresses the v0.6.1 Clang-DKMS install failure.
+See [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
+publication status. Stable and the published v0.6.0/v0.6.1 releases are unchanged.
+
+### Fixed
+
+- Accepts vendor DKMS's optional `LLVM=1` argument for Clang kernels; the
+  v0.6.1 wrapper rejected it and prevented module compilation.
+- The pre-stop compile gate uses the exact validated OpenRazer source and
+  active-kernel build tree. It now follows `CONFIG_CC_IS_CLANG` and passes
+  `LLVM=1` to compile the `driver` target with the Clang/LLVM toolchain.
+- On managed exact Arch/CachyOS installs, offers a default-no, same-source
+  repair only when active-kernel DKMS is unambiguously missing, including a
+  stale module-index entry that names absent files. A healthy matching install
+  remains unchanged.
+
+### Known Limitations
+
+- This testing prerelease uses the appimage-only profile: only
+  `Naga-Control-x86_64.AppImage` and its `.sha256` sidecar; stable and v0.6.0
+  assets and behavior remain unchanged. Its managed backend path is explicitly
+  opt-in on exact Arch/CachyOS identities with pacman and the systemd user
+  manager. The `6af8abdce9fae433e53ac187615263b43a54e525` CI baseline is from
+  `Rainexn0b/openrazer`, branch `naga-v3-pro-compat`; Arch packages
+  `3.12.1.pr2904.fix3-1` are not attached to this app-only release.
+- Only Naga V3 Pro wired `1532:00E7` or HyperSpeed `1532:00E8`, one transport
+  at a time, is supported. Do not run the GUI or service as root. Dock pairing
+  and automatic transport priority are out of scope.
+- There is no automatic restart, retry, or rollback. After a completed package
+  transaction, reboot and verify fresh DKMS/module state for the current kernel
+  and matching source stamps before physical testing, using one transport at a
+  time. App verification is not hardware readiness; no physical test pass is
+  claimed.
+
 ## [0.6.1] - 2026-12-06
 
 This is an opt-in testing prerelease. See

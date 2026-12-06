@@ -40,6 +40,7 @@ _FILES = (
     "buildpython/openrazer_packages/local_source.py",
     "buildpython/openrazer_packages/local_build.py",
     "buildpython/openrazer_packages/local_host.py",
+    "buildpython/openrazer_packages/local_dkms.py",
 )
 _ROLES = ("openrazer-driver-dkms-local-", "openrazer-daemon-local-", "python-openrazer-local-")
 _RECEIPT, _RECEIPT_HASH = "receipt.json", "receipt.sha256"
