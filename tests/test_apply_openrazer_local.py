@@ -12,15 +12,13 @@ import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from pathlib import Path
-from types import SimpleNamespace
+from types import SimpleNamespace as NS
 from typing import Any
 
 import pytest
 
-ROOT = Path(__file__).parents[1]
-SOURCE = "c" * 40
-RECIPE = "b" * 40
-OLD = "571c9ae3544e411dcdc9bab6a2780b1c66e4f5b3"
+ROOT, SOURCE = Path(__file__).parents[1], "c" * 40
+RECIPE, OLD = "b" * 40, "571c9ae3544e411dcdc9bab6a2780b1c66e4f5b3"
 VERSION = "v0.6.1"
 KERNEL = "7.2.4-1-cachyos"
 
@@ -192,7 +190,7 @@ class Pilot:
         return reader
 
     def configure_host(self, host: Any) -> None:
-        def getpwuid(_uid: int) -> Any: return SimpleNamespace(pw_dir=str(self.home), pw_name="pilot")  # fmt: skip
+        def getpwuid(_uid: int) -> Any: return NS(pw_dir=str(self.home), pw_name="pilot")  # fmt: skip
 
         host.pwd.getpwuid = getpwuid
         host.STAMP_ROOT, host.STAMP_OWNER = self.stamps, os.geteuid()
@@ -274,8 +272,11 @@ def _call(
     monkeypatch.setattr(apply, "_RUNNER", pilot.run)
     monkeypatch.setattr(apply, "_ARCHIVE_READER", pilot.archive_members)
     monkeypatch.setattr(apply, "_HOST_CONFIGURE", pilot.configure_host)
-    monkeypatch.setattr(apply.sys, "stdin", TTY(answer) if tty else io.StringIO(answer))
-    monkeypatch.setattr(apply.sys, "stdout", TTY() if tty else io.StringIO())
+    test_sys: Any = NS(executable="/usr/bin/python3", modules=sys.modules, stderr=sys.stderr)
+    test_sys.stdin = TTY(answer) if tty else io.StringIO(answer)
+    test_sys.stdout = TTY() if tty else io.StringIO()
+    monkeypatch.setattr(apply, "sys", test_sys)
+    monkeypatch.setattr(apply, "input", lambda _prompt="": test_sys.stdin.readline(), raising=False)
     return apply.main([*args, "--version", VERSION, "--workspace", str(pilot.workspace), "--state-dir", str(pilot.state), *(["--installed-commit", OLD] if pilot.installed else [])])  # fmt: skip
 
 
