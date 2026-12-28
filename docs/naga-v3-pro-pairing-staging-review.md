@@ -5,6 +5,46 @@
 kernel or driver was installed or loaded, and no device, desktop bus or service
 was contacted. This is not a live execution checklist.
 
+## Laptop software preflight
+
+From the source checkout on the spare Linux laptop, as an ordinary user
+with Python 3.12 or newer, run:
+
+```sh
+python3 -I -B -S scripts/dock_offline_preflight.py
+```
+
+This optional inventory takes no arguments. The flags isolate Python, suppress
+bytecode writes and skip site startup. The script reads local OS metadata and
+prints to the terminal. It runs no tools, builds or loads no modules, and
+does not query devices, services, D-Bus, boot entries or firmware. Exit `0`
+means a report was printed, even when every field is unknown. Exit `2` means
+the invocation was refused (arguments, non-Linux or elevated launch).
+
+- The report shows the numeric kernel version only. It compares the **full**
+  running release, including any private suffix, with both `kernel.release`
+  and `UTS_RELEASE` in the running kernel's build tree. Keep the exact release
+  in the private staging record. Resolve any mismatch or `unknown` before
+  relying on these headers. Missing, inaccessible or unrecognized metadata
+  can produce `unknown`.
+- Compiler selection requires both matches, a readable Makefile and one
+  unambiguous GCC or Clang selection in the build config. For Clang review
+  the LLVM tools and `LLVM=1`; for GCC review the GNU tools. Both inventories
+  check executable files in `/usr/bin` and `/bin` only. Confirm exact versions
+  and build compatibility separately.
+- Build configuration and runtime `modules_disabled`, `sig_enforce` and
+  lockdown are independent observations. A permissive value or missing field
+  cannot establish module acceptance. Review signing requirements, trusted
+  keys, Secure Boot and any restrictions manually. Stop on a conflict; keep
+  enforcement intact.
+
+The report grants no staging or hardware approval. Review the exact laptop
+build, provenance, runtime imports and rollback plan, prove a known-good boot,
+confirm independent keyboard and wired recovery, and exclude other owners.
+Keep separate approvals for staging, passive admission, an attended scan and
+pairing. Record joined cleanup and separately authorized wired and original
+receiver recovery as described in the [trial tracker](naga-v3-pro-pairing-plan.md#laptop-trial-tracker).
+
 ## Earlier offline checks
 
 The table records the earlier staging review. For the 2026-12-28 builds and
