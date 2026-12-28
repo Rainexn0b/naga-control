@@ -14,8 +14,15 @@ attended trial; the daily installation and its rollback stay untouched.
 
 | Component | Development source | Last verified |
 | --- | --- | --- |
-| Naga frontend | `Rainexn0b/naga-control`, branch `dock-pairing-dev`; pin the commit recorded in the handover | 5,954 default tests passed, 44 skipped, five hardware tests deselected; six native private-bus tests passed with the exact reviewed dependency and fake hardware. |
+| Naga frontend | `Rainexn0b/naga-control`, local `feature/dock-pairing-063` at `2910d64e11d3b52ab1099efd7fbfa818f71b4db9` | Merged `dock-pairing-dev` (`ab19cc1`) onto v0.6.3 (`0848328`). All 115 focused fake/offscreen tests, Ruff lint/format and Pyright passed. |
 | OpenRazer driver and producer | [`Rainexn0b/openrazer` at `3974d36f`](https://github.com/Rainexn0b/openrazer/tree/3974d36fb29266672a80b3d35df1fec4f7de097a), branch `naga-v3-pro-compat-dock-dev` | 745 tests passed, including 19 foreground runner tests. The runner uses GLib and real private D-Bus with synthetic USB and kernel files in tests. |
+
+The v0.6.3 integration checks covered explicit launcher flags, ineligible scan
+results, cancellation before dispatch, and explicit recovery after a failed
+cached read without repeating pairing. Ordinary entry points remain unchanged.
+The earlier 5,954-test frontend run and six private-bus passes predate this merge.
+Full-suite, reviewed dependency and producer integration checks are separate;
+laptop staging and all physical checks remain gated below.
 
 The foreground entries are `openrazer_daemon.local_pairing_runner` and
 `naga_control.gui.pairing_runner`. Review them as source-only candidates, not
