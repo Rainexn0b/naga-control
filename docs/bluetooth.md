@@ -13,7 +13,7 @@ The script uses only the Python standard library. It runs once and prints a
 fixed summary. `--help` shows usage without scanning. AppImages built from
 this development branch also accept `bluetooth-check` as their first argument
 and skip OpenRazer setup for that command. **The v0.6.3 release does not have
-this command.** There is no background task or GUI integration.
+this command or the Device tab hint below.**
 
 | Exit | Meaning |
 | --- | --- |
@@ -22,6 +22,22 @@ this command.** There is no background task or GUI integration.
 | 2 | Multiple candidate entries. The script stops without choosing one. |
 | 3 | Inconclusive: the metadata is missing, unreadable, inconsistent or changed during the scan. |
 | 64 | Invalid arguments. The script accepts no names, addresses or paths. |
+
+## Device tab in development builds
+
+When the service reports no supported USB connection, the Device tab can
+show a possible Bluetooth match. The mouse may work as a normal pointer.
+To change settings or use button mappings, connect a USB data cable or the
+original HyperSpeed receiver, one at a time. The hint disappears on the next
+refresh when a supported connection takes over or the service goes offline.
+
+The service checks HID metadata only when a client requests `GetSnapshot`
+and the snapshot is `absent` with no transport or hardware error. This includes
+the GUI's regular refresh. The read runs outside the service event loop.
+Overlapping requests share a read with a 250 ms deadline. A timeout, ambiguity,
+read error or changed connection generation suppresses the hint. Only the
+optional boolean `bluetooth_candidate: true` crosses D-Bus. The reported
+transport remains `null`, and older services can omit the field.
 
 ## What the check reads
 

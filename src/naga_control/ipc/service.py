@@ -9,6 +9,7 @@ from dbus_next.errors import DBusError
 from dbus_next.service import ServiceInterface, method
 
 from naga_control.domain.errors import ConfigValidationError
+from naga_control.service.bluetooth_hint import BluetoothHint, absent_generation
 from naga_control.service.runtime import StaleConfigurationRevisionError, UnknownProfileError
 
 BUS_NAME = "org.nagacontrol.Service1"
@@ -16,6 +17,10 @@ OBJECT_PATH = "/org/nagacontrol/Service1"
 INTERFACE_NAME = "org.nagacontrol.Service1"
 
 _ERROR_PREFIX = "org.nagacontrol.Service1.Error"
+
+
+def _encode_snapshot(snapshot: Mapping[str, object]) -> str:
+    return json.dumps(snapshot, sort_keys=True, separators=(",", ":"))
 
 
 class ServiceSnapshotProvider(Protocol):
@@ -46,6 +51,7 @@ class NagaControlInterface(ServiceInterface):
         self._service = service
         self._ready = asyncio.Event()
         self._unavailable = False
+        self.bluetooth_hint: BluetoothHint | None = None
         self._shutdown_prepare: Callable[[], Coroutine[None, None, None]] | None = None
         self._shutdown_request_exit: Callable[[], None] | None = None
         self._prepare_succeeded = False
@@ -101,7 +107,17 @@ class NagaControlInterface(ServiceInterface):
         self,
     ) -> "s":  # noqa: F821  # pyright: ignore[reportUndefinedVariable, reportUnknownParameterType]
         await self._wait_ready()
-        return self.snapshot_document()
+        snapshot = self._service.snapshot()
+        hint = self.bluetooth_hint
+        generation = absent_generation(snapshot)
+        if hint is not None and generation is not None:
+            candidate = await hint.check(generation)
+            # Shutdown or a USB transition can occur during the off-loop read.
+            await self._wait_ready()
+            snapshot = self._service.snapshot()
+            if candidate and absent_generation(snapshot) == generation:
+                snapshot = {**snapshot, "bluetooth_candidate": True}
+        return _encode_snapshot(snapshot)
 
     @method()
     async def ReleaseAll(self) -> None:
@@ -198,7 +214,7 @@ class NagaControlInterface(ServiceInterface):
         return None
 
     def snapshot_document(self) -> str:
-        return json.dumps(self._service.snapshot(), sort_keys=True, separators=(",", ":"))
+        return _encode_snapshot(self._service.snapshot())
 
     def release_outputs(self) -> None:
         self._service.release_all()

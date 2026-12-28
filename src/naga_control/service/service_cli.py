@@ -6,15 +6,18 @@ import logging
 import signal
 from collections.abc import Awaitable, Callable, Coroutine
 from contextlib import suppress
+from pathlib import Path
 from typing import Protocol, cast
 
 from naga_control.adapters.evdev.discovery import discover_naga_connections
 from naga_control.adapters.openrazer.lifecycle_monitor import OpenRazerLifecycleMonitor
 from naga_control.application.service_factory import create_service
+from naga_control.diagnostics.bluetooth import Finding, scan
 from naga_control.domain.hardware import HardwareState
 from naga_control.ipc.server import SessionBus, connect_session_bus, publish_service
 from naga_control.ipc.service import BUS_NAME, NagaControlInterface
 from naga_control.ports.hardware import NagaTopology
+from naga_control.service.bluetooth_hint import BluetoothHint
 from naga_control.service.hotplug import create_udev_topology_watcher
 
 _EXIT_FLUSH_TIMEOUT_S = 3.0
@@ -93,6 +96,7 @@ def main() -> int:
                 service,
                 topology_watcher=create_udev_topology_watcher(service, discover_naga_connections),
                 openrazer_lifecycle=openrazer_lifecycle,
+                bluetooth_hint=BluetoothHint(lambda: scan(Path("/sys")) is Finding.CANDIDATE),
             )
         )
     except KeyboardInterrupt:
@@ -111,6 +115,7 @@ async def run(
     bus_factory: Callable[[], Awaitable[SessionBus]] = connect_session_bus,
     topology_watcher: Callable[[], Coroutine[None, None, None]] | None = None,
     openrazer_lifecycle: AuxiliaryLifecycle | None = None,
+    bluetooth_hint: BluetoothHint | None = None,
 ) -> None:
     """Run until SIGINT/SIGTERM and always release outputs through service shutdown."""
     stopped = stop_event or asyncio.Event()
@@ -172,6 +177,7 @@ async def run(
     try:
         bus = await bus_factory()
         interface = NagaControlInterface(service, ready=False)
+        interface.bluetooth_hint = bluetooth_hint
         interface.set_shutdown_callbacks(ensure_resources_stopped, request_exit)
         await publish_service(bus, interface)
         if stopped.is_set():
