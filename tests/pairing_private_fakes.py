@@ -24,8 +24,9 @@ run_pairing_fixture(Ready())
 
 
 class Producer:
-    def __init__(self, source: Path, address: str) -> None:
+    def __init__(self, source: Path, address: str, temporary: Path) -> None:
         self.source, self.address = source, address
+        self.temporary = temporary
         self.native = CandidateNativeBuses(address=address, candidate=True)
         self.bus: NativeCandidateBus | None = None
         self.process: asyncio.subprocess.Process | None = None
@@ -45,7 +46,7 @@ class Producer:
                 ),
                 "PYTHONDONTWRITEBYTECODE": "1",
                 "OPENRAZER_FAKE_TEST_BUS": "1",
-                "TMPDIR": "/tmp/opencode",
+                "TMPDIR": str(self.temporary),
             },
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

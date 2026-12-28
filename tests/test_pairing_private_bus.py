@@ -14,12 +14,12 @@ from test_candidate_window import qapp as qapp
 
 from naga_control.application.pairing import PairingModel
 from naga_control.application.pairing_native import PairingNativeRuntime
-from naga_control.domain.dock_pairing import PairingTarget
+from naga_control.domain.dock_pairing import PairingError, PairingTarget
 from naga_control.gui.pairing_embedding import PairingGuiEmbedding
 
 
 @pytest.fixture
-async def producer(native_session: str) -> AsyncIterator[Producer]:
+async def producer(native_session: str, tmp_path: Path) -> AsyncIterator[Producer]:
     explicit = os.environ.get("NAGA_PAIRING_PRODUCER_SOURCE")
     if not explicit:
         pytest.skip(
@@ -27,7 +27,7 @@ async def producer(native_session: str) -> AsyncIterator[Producer]:
         )
     source = Path(explicit).resolve(strict=True)
     assert (source / "pylib/tests/integration_tests/dock_pairing_fixture.py").is_file()
-    value = Producer(source, native_session)
+    value = Producer(source, native_session, tmp_path)
     try:
         await value.start()
         yield value
@@ -135,6 +135,59 @@ async def test_native_lost_scan_ack_has_no_retry_and_reconcile_resolves_consumed
         await controller.request(controller.model.view.token, "reconcile")
         assert controller.model.view.state.phase == "idle"
         assert (await producer.calls()).count("write:pairing_scan") == 1
+    finally:
+        await value.close()
+
+
+@pytest.mark.integration
+async def test_native_lost_pair_ack_needs_reconciliation_and_never_repeats_selection(
+    producer: Producer,
+) -> None:
+    value = runtime(producer)
+    controller = value.controller
+    try:
+        await results(value)
+        await producer.call("loseNextAck")
+        await controller.request(
+            controller.model.view.token, "pair", acknowledged=True, selected=True
+        )
+        await producer.call("settle")
+        before = await producer.calls()
+        assert before.count("write:pairing_select") == 1
+        assert "write:pairing_reconcile" not in before
+        await controller.request(controller.model.view.token, "status")
+        view = controller.model.view
+        assert view.state is not None and view.state.phase == "uncertain"
+        assert not view.state.serial and not view.pair_ready
+        with pytest.raises(PairingError, match="NotReady"):
+            await controller.request(view.token, "pair", acknowledged=True, selected=True)
+        assert await producer.calls() == before
+        await controller.request(view.token, "reconcile")
+        state = controller.model.view.state
+        assert state is not None and state.phase == "verified" and state.serial == "NAGA123"
+        calls = await producer.calls()
+        assert calls.count("write:pairing_select") == calls.count("write:pairing_reconcile") == 1
+    finally:
+        await value.close()
+
+
+@pytest.mark.integration
+async def test_native_wired_attachment_after_scan_blocks_selection(producer: Producer) -> None:
+    value = runtime(producer)
+    controller = value.controller
+    try:
+        await results(value)
+        await producer.call("attachWiredMetadata")
+        await controller.request(
+            controller.model.view.token, "pair", acknowledged=True, selected=True
+        )
+        await producer.call("settle")
+        view = controller.model.view
+        assert view.state is not None and view.state.phase == "uncertain"
+        assert not view.pair_ready and not view.state.serial
+        calls = await producer.calls()
+        assert calls.count("write:pairing_scan") == 1
+        assert "write:pairing_select" not in calls
     finally:
         await value.close()
 
