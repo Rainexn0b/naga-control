@@ -593,7 +593,7 @@ offer_check_python() {
 # three local package names/version and three byte-canonical, equal source pins.
 offer_check_local_cohort() {
   local output="" line="" name="" ver="" low="" found=0 role_count=0
-  local role_version_ok=1 related_count=0 stamp_output="" role=""
+  local role_version="" related_count=0 stamp_output="" role=""
   local roles=(openrazer-driver-dkms-local openrazer-daemon-local python-openrazer-local)
   local -A seen=() role_seen=()
   LOCAL_COHORT_STATUS="unknown"
@@ -620,7 +620,8 @@ offer_check_local_cohort() {
         if [ "$name" = "$role" ]; then
           role_seen["$role"]=1
           role_count=$((role_count + 1))
-          [ "$ver" = "3.12.1.pr2904.fix3-1" ] || role_version_ok=0
+          [ -z "$role_version" ] || [ "$ver" = "$role_version" ] || return 0
+          role_version="$ver"
           break
         fi
       done
@@ -635,7 +636,11 @@ offer_check_local_cohort() {
     esac
     return 0
   fi
-  [ "$role_count" -eq 3 ] && [ "$related_count" -eq 3 ] && [ "$role_version_ok" -eq 1 ] || return 0
+  [ "$role_count" -eq 3 ] && [ "$related_count" -eq 3 ] || return 0
+  case "$role_version" in
+    3.12.1.pr2904.fix3-1|3.12.1.pr2904.fix2-[12]) ;;
+    *) return 0 ;;
+  esac
   for role in "${roles[@]}"; do
     [ "${role_seen[$role]:-0}" -eq 1 ] || return 0
   done
@@ -669,8 +674,14 @@ sys.stdout.write("LOCAL-STAMPS-V1:" + " ".join(values))
   if [[ "$stamp_output" =~ ^LOCAL-STAMPS-V1:([0-9a-f]{40})\ ([0-9a-f]{40})\ ([0-9a-f]{40})$ ]] \
     && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[2]}" ] \
     && [ "${BASH_REMATCH[1]}" = "${BASH_REMATCH[3]}" ]; then
-    LOCAL_COHORT_STATUS="managed"
-    LOCAL_COHORT_COMMIT="${BASH_REMATCH[1]}"
+    if [ "$role_version" = "3.12.1.pr2904.fix3-1" ]; then
+      LOCAL_COHORT_STATUS="managed"
+      LOCAL_COHORT_COMMIT="${BASH_REMATCH[1]}"
+    elif [ "${BASH_REMATCH[1]}" = "26b0eeb5ed70d638fa3528851adcd5e58369a7f5" ]; then
+      # Diagnostic only. The fix3 build, repair and apply helpers exclude fix2.
+      LOCAL_COHORT_STATUS="legacy-fix2"
+      LOCAL_REASON="all three local OpenRazer packages report $role_version with matching fix2 source stamps. Upgrading to fix3 requires manual review: https://github.com/$REPO/blob/$VERSION/docs/release-notes.md#required-openrazer"
+    fi
   fi
 }
 local_profile_tag() {
@@ -758,6 +769,7 @@ prepare_local_candidate() {
   offer_check_local_cohort
   case "$LOCAL_COHORT_STATUS" in
     absent|managed) ;;
+    legacy-fix2) return 1 ;;
     *)
       LOCAL_REASON="inventory is partial, mixed, manual, unstamped, conflicting, or unknown; unknown builds are never replaced automatically"
       return 1
