@@ -143,6 +143,14 @@ stay unchanged. `--install-openrazer` explicitly requests this path and
 fails on ineligible hosts. `NAGA_CONTROL_INSTALL_OPENRAZER=1` also requests it;
 `=0` skips backend setup even with the flag.
 
+If all three local packages report `3.12.1.pr2904.fix2-1` or `fix2-2` with
+matching fix2 source stamps, the app can upgrade while OpenRazer stays on
+fix2. The original v0.6.3 installer groups these older builds under the
+generic inventory warning. This alone does not indicate missing packages.
+Keep the three matching rollback archives and review the
+[manual fix3 upgrade](release-notes.md#required-openrazer) before changing
+the backend. `--install-openrazer` cannot migrate fix2.
+
 A healthy matching backend stays unchanged. If its active-kernel DKMS
 installation is clearly missing, declining the repair leaves both the app
 and backend unchanged. On acceptance, the installer compiles the staged
