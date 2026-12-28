@@ -67,6 +67,12 @@ class OverviewPage(QWidget):
         self.refresh_button = QPushButton("Refresh")
         self.release_button = QPushButton("Release generated outputs")
 
+        self.bluetooth_hint = QLabel(
+            "Your Naga V3 Pro may be connected over Bluetooth. Settings and button remapping "
+            "require a USB data cable or the HyperSpeed receiver. Connect only one at a time."
+        )
+        self.bluetooth_hint.setWordWrap(True)
+
         self.openrazer_setup = QGroupBox("OpenRazer setup required")
         setup_layout = QVBoxLayout(self.openrazer_setup)
         self.openrazer_help_label = QLabel()
@@ -119,6 +125,7 @@ class OverviewPage(QWidget):
         column.setContentsMargins(0, 0, 0, 0)
         column.setAlignment(Qt.AlignmentFlag.AlignTop)
         column.addWidget(self.openrazer_setup)
+        column.addWidget(self.bluetooth_hint)
         column.addLayout(form)
         column.addWidget(self.diagnostics_button)
         column.addWidget(self.diagnostics_widget)
@@ -175,6 +182,15 @@ class OverviewPage(QWidget):
         self.mode_label.setText(mode.observed)
         self.mode_error_label.setText(mode.error or "none")
         self._show_openrazer_notice(snapshot if connection.reachable else None)
+        self.bluetooth_hint.setVisible(
+            connection.reachable
+            and snapshot is not None
+            and snapshot.bluetooth_candidate is True
+            and snapshot.status == "absent"
+            and snapshot.transport is None
+            and snapshot.error is None
+            and snapshot.error_code is None
+        )
         self.calibrate_button.setEnabled(not (snapshot and snapshot.desired_mode == "firmware"))
         self.transport_label.setText(
             snapshot.transport if snapshot and snapshot.transport else "none"
