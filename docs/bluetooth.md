@@ -66,6 +66,41 @@ HyperSpeed), and hardware operations still require OpenRazer. On 2026-12-28,
 the source check returned one candidate while the mouse was in Bluetooth
 mode. The automated tests use synthetic sysfs trees.
 
+## Optional BlueZ profile comparison
+
+For development, run this separate check from the checkout as an ordinary
+user on a Linux system with `/usr/bin/busctl` and JSON output support:
+
+```sh
+python3 -I -B -S scripts/bluetooth_bluez_check.py
+```
+
+This makes one `GetManagedObjects` call to an already running BlueZ on the
+system bus with service activation and interactive authorization disabled.
+The response can contain private data about other devices. The script processes
+it in memory and prints a fixed summary. It never starts discovery, connects,
+pairs, reads a characteristic, subscribes to notifications or sends a write.
+It runs independently of the app, the service and `bluetooth-check`.
+
+| Exit | BlueZ observation |
+| --- | --- |
+| 0 | One connected, paired, services-resolved record matches the captured profile. The summary also notes `Battery1` if exposed on that record. |
+| 1 | No matching model identifier. BlueZ may omit this optional property. |
+| 2 | More than one matching device, service or characteristic. |
+| 3 | BlueZ, the tool or required metadata was unavailable or unreadable. |
+| 4 | The model record is disconnected, unpaired or still resolving services. |
+| 5 | The expected primary service, characteristics or flags were missing. |
+| 64 | Invocation refused. Run without arguments as a regular Linux user. |
+
+On 2026-12-28, while the mouse was wired, BlueZ retained a **disconnected**
+paired and bonded record with `Device1.Modalias` matching `usb:v068Ep00E9d`
+plus four hex digits. The `usb:` prefix identifies the PnP vendor ID source
+in [BlueZ's `bt_modalias`](https://github.com/bluez/bluez/blob/master/src/uuid-helper.c).
+The same record listed HID, battery and vendor service UUIDs. Cached UUIDs
+do not prove current availability. A connected check still needs the GATT
+objects linked to that device. Neither diagnostic authorizes input access
+or settings, and the two records are not joined into a physical identity.
+
 ## Evidence and remaining work
 
 The OpenRazer `6af8abdc` driver registers the two USB transports. Its
@@ -78,6 +113,14 @@ firmware 1.1.0.0. On 2026-12-28 we checked all 20 entries in the archive's
 checksum manifest and confirmed Bluetooth LE writes and notifications in
 each of the four recordings (body and 2-, 6- and 12-button plates). Archive
 SHA-256: `d51e6d3912468761b529ee7f7411f9531fb2ad6ad38136232d9ed9ce35fda2ab`.
+
+All four recordings declare the primary service
+`52401523-f97c-7f90-0e7f-6c6f4e36db1c` and three characteristics with the same
+UUID suffix. The leading groups are `52401524` (write and write without
+response), `52401525` and `52401526` (both read and notify). Declaration
+frames in service/characteristic order: body 13/16/18/20, 12-button
+14/16/18/20, 2-button 43/45/47/49 and 6-button 18/20/22/24. The comparison
+uses UUIDs, parent links and flags; it makes no assumptions about numeric handles.
 
 The contributor describes a separate Bluetooth protocol for settings such
 as DPI, battery and plate detection. The recordings omit Bluetooth pairing
