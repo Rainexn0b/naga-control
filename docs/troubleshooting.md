@@ -88,11 +88,13 @@ Debian/Leap were not smoked.
 
 ## Session mode
 
-Unreleased source feature; see [non-systemd sessions](non-systemd.md).
-Older published AppImages (for example v0.5.1) may lack session
-integration and the `PrepareShutdown`/`Exit` API. A clear installer
-failure against an old binary is expected; do not work around it by
-hand-editing the mode file.
+If a Devuan/SysVinit `systemctl` shim rejects `--value`, use a matching
+installer and AppImage with experimental [session support](non-systemd.md)
+(included in the v0.6.2 prerelease). On a fresh install, `auto` can fall
+back to the desktop session bus, or pass `--service-manager session` to
+the managed installer to skip the systemd probe. v0.5.1 lacks this
+integration and the `PrepareShutdown`/`Exit` API. Existing systemd
+installs require manual migration; do not hand-edit the mode file.
 
 - A malformed `~/.local/share/naga-control/service-manager` file or a
   missing `~/.local/share/naga-control/session-service.sh` helper is
@@ -321,6 +323,81 @@ identity and confirm `Transport endpoint is not connected` with no live Naga
 process before unmounting each exact affected path normally with `fusermount -u`.
 Do not bulk-delete `/tmp/.mount_*`, unmount live images, or use force/lazy cleanup
 as a default. Multiple mounts are views of one image, not duplicate disk copies.
+
+## USB detected but no OpenRazer match
+
+If `lsusb` shows `1532:00e8`, Linux sees the HyperSpeed receiver even when
+the mouse is asleep. With **USB detected, no OpenRazer match**, Naga Control
+found the physical USB connection and input nodes, but the OpenRazer Python
+client listed no device with the same vendor and product IDs. The snapshot
+reports `unsupported` / `matching_device_not_found`; older builds may say
+`No matching OpenRazer Naga device was found.` with `transport: null`.
+The mode error follows from that failure. Changing profiles cannot fix it.
+
+1. Wake the mouse, check its charge and wireless connection, and leave only
+   the receiver attached. For wired `1532:00e7`, remove the receiver first.
+   Allow time for OpenRazer to publish the device. Check the Device tab or
+   [GetSnapshot](#service-says-absent-or-mappings-do-nothing) again. The
+   snapshot query can activate the Naga service.
+2. If it persists, check the backend **for the running kernel**. On Ubuntu,
+   run these read-only checks as the desktop user:
+
+   ```bash
+   uname -r
+   dpkg-query -W -f='${Package} ${Version} ${Status}\n' '*openrazer*'
+   dkms status -k "$(uname -r)"
+   modinfo -k "$(uname -r)" -F filename razermouse
+   modinfo -k "$(uname -r)" -F alias razermouse | grep -Ei 'v00001532p000000e[78]'
+   lsmod | grep '^razermouse '
+   ```
+
+   For a DKMS install, look for `installed` on this kernel. `modinfo` shows
+   the module on disk; `lsmod` shows whether a module of that name is
+   loaded. If missing, check the matching kernel headers and DKMS build
+   result. The project's driver advertises HID aliases ending in `00E7`
+   and `00E8`. A missing alias suggests checking the driver source;
+   a matching alias alone cannot establish runtime support. If present
+   but unloaded, check kernel logs for module-load or Secure Boot signature
+   failures.
+3. Check the desktop session. Start here for `backend_unavailable`, which
+   means the service could not read the device list. From the same desktop
+   session, ask the bus whether OpenRazer owns its name without starting it:
+
+   ```bash
+   dbus-send --session --print-reply --dest=org.freedesktop.DBus \
+     /org/freedesktop/DBus org.freedesktop.DBus.NameHasOwner string:org.razer
+   ```
+
+   `false` means there is no owner on this bus now. `true` still allows an
+   empty device list. On Ubuntu with a user unit, inspect
+   `journalctl --user -b -u openrazer-daemon.service` for probe, permission
+   or startup failures. Check the package's udev rules and required group
+   membership in the current login (`id -nG`). Log out and back in after
+   group changes. Never run the GUI or daemon as root.
+4. On Ubuntu, check the **running daemon's** model list without activating
+   it or printing device serials:
+
+   ```bash
+   busctl --user --auto-start=no --timeout=5s call org.razer /org/razer \
+     razer.devices supportedDevices | grep -oE 'RazerNagaV3Pro(Wireless|Wired)'
+   ```
+
+   The project's daemon lists `RazerNagaV3ProWireless` for `00e8` and
+   `RazerNagaV3ProWired` for `00e7`. A successful call with neither class
+   suggests a different or older daemon. A call error is inconclusive.
+   These are supported models; an awake mouse and successful driver probe
+   are still needed for a connected device to appear.
+5. Verify the loaded driver, daemon and Python client come from a compatible
+   build with Naga V3 Pro support. The AppImage alone supplies none of
+   these. Check [the prerequisites for your release](release-notes.md#required-openrazer)
+   before changing packages. Reboot after driver replacement to avoid using
+   an older loaded module. Confirm `status: available` and `mode_ready: true`
+   before testing mappings.
+
+For a support request, include the distribution, kernel, app tag, backend
+source/version, USB ID, module and bus check results, and snapshot status
+and error code. Redact serials, USB paths, user/host names and unrelated
+devices. Avoid posting raw device lists or full journals.
 
 ## Service says `absent` or mappings do nothing
 

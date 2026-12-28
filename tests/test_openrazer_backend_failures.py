@@ -249,6 +249,7 @@ def test_missing_or_ambiguous_matching_clients_cannot_fall_back_to_old_client(
         "unsupported",
         "matching_device_not_found" if selection == "missing" else "ambiguous_matching_device",
         2,
+        "wired" if selection == "missing" else None,
     )
     assert backend.refresh_state() is state
     assert backend.move_dpi_stage(1) is state

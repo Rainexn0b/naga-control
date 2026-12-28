@@ -116,7 +116,7 @@ neither the service nor the GUI runs as root.
 
 ## Non-systemd session development
 
-Session support is an unreleased source feature; see
+Session support is experimental and included in the v0.6.2 prerelease; see
 [non-systemd sessions](non-systemd.md). The session helper lives in
 source/tag/bootstrap only (checked-out `scripts/session_service.sh`) and
 is not an AppImage binary. Default tests use fakes with no real devices

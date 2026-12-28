@@ -113,16 +113,38 @@ class OpenRazerBackend:
                 "unavailable",
                 generation,
                 transport=connection.transport,
-                error=_issue("backend_unavailable", "OpenRazer is unavailable."),
+                error=_issue(
+                    "backend_unavailable",
+                    "Could not read the OpenRazer device list. Check that the OpenRazer "
+                    "user daemon and Naga Control share the same session D-Bus.",
+                ),
             )
-        if len(matches) != 1:
-            code = "matching_device_not_found" if not matches else "ambiguous_matching_device"
-            message = (
-                "No matching OpenRazer Naga device was found."
-                if not matches
-                else "OpenRazer returned multiple matching Naga devices."
+        if not matches:
+            # The physical transport is known even when the daemon has no matching client.
+            wireless = connection.transport == "hyperspeed"
+            device = "HyperSpeed receiver" if wireless else "wired mouse"
+            wake = "Wake the mouse and try again. " if wireless else ""
+            return self._set_clear(
+                "unsupported",
+                generation,
+                transport=connection.transport,
+                error=_issue(
+                    "matching_device_not_found",
+                    f"USB detected the Naga V3 Pro {device} (1532:{expected_product:04X}), "
+                    f"but OpenRazer listed no matching device. {wake}"
+                    "Check that the loaded driver, user daemon and Python client "
+                    "all support the Naga V3 Pro.",
+                ),
             )
-            return self._set_clear("unsupported", generation, error=_issue(code, message))
+        if len(matches) > 1:
+            return self._set_clear(
+                "unsupported",
+                generation,
+                error=_issue(
+                    "ambiguous_matching_device",
+                    "OpenRazer returned multiple matching Naga devices.",
+                ),
+            )
         try:
             state = read_hardware_state(matches[0], generation, connection.transport)
         except MissingCapabilityError:

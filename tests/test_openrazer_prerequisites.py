@@ -26,6 +26,48 @@ def _connection(transport: Transport) -> NagaConnection:
     )
 
 
+@pytest.mark.parametrize(
+    ("transport", "usb_id", "device"),
+    [("hyperspeed", "1532:00E8", "HyperSpeed receiver"), ("wired", "1532:00E7", "wired mouse")],
+)
+@pytest.mark.parametrize("empty", [True, False])
+def test_usb_present_without_openrazer_match_is_diagnostic_only_until_rescan(
+    transport: Transport, usb_id: str, device: str, empty: bool
+) -> None:
+    connection = _connection(transport)
+    product = int(connection.product_id, 16)
+    decoy = FakeDevice(product_id=0x00E7 if transport == "hyperspeed" else 0x00E8)
+    factory = Mock(
+        side_effect=[
+            FakeManager(() if empty else (decoy,)),
+            FakeManager((FakeDevice(product_id=product),)),
+        ]
+    )
+    backend = OpenRazerBackend(factory)
+    state = backend.rescan((connection,))
+    document = snapshot_document(
+        state, default_configuration(), (), False, None, "hardware is not available", False
+    )
+    raw = json.dumps(document)
+    view = parse_snapshot(raw)
+    assert view.status == "unsupported"
+    assert view.error_code == "matching_device_not_found"
+    assert view.transport == transport
+    assert view.error and usb_id in view.error and device in view.error
+    assert "OpenRazer listed no matching device" in view.error
+    assert "driver, user daemon and Python client" in view.error
+    assert ("Wake the mouse" in view.error) == (transport == "hyperspeed")
+    assert "not installed" not in view.error
+    assert all(value not in raw for value in ("test-only", "/usb/test", "/not-a-device"))
+    assert not view.mode_ready and document["observed"] == {}
+    assert backend.move_dpi_stage(1) is state
+    assert not decoy.stage_writes and factory.call_count == 1
+
+    recovered = backend.rescan((connection,))
+    assert recovered.status == "available" and recovered.error is None
+    assert recovered.transport == transport
+
+
 @pytest.mark.parametrize("name", ["openrazer", "openrazer.client"])
 def test_missing_openrazer_has_actionable_error_through_service_snapshot(
     monkeypatch: pytest.MonkeyPatch, name: str
@@ -93,6 +135,8 @@ def test_daemon_failure_is_not_misreported_as_missing_installation(
     monkeypatch.setattr(client_factory, "import_module", Mock(return_value=module))
     state = OpenRazerBackend().rescan((_connection("wired"),))
     assert state.error is not None and state.error.code == "backend_unavailable"
+    assert "session D-Bus" in state.error.message
+    assert "daemon offline" not in state.error.message
 
 
 def test_rescan_recovers_and_clears_prerequisite_code(monkeypatch: pytest.MonkeyPatch) -> None:
