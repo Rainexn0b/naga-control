@@ -45,6 +45,68 @@ Keep separate approvals for staging, passive admission, an attended scan and
 pairing. Record joined cleanup and separately authorized wired and original
 receiver recovery as described in the [trial tracker](naga-v3-pro-pairing-plan.md#laptop-trial-tracker).
 
+## Spare laptop software review (2026-12-28)
+
+The operator confirmed that initial pairing is required. Treat the physical
+dock and its stored slots as **unchecked**. Nothing here authorizes opening
+the dock, starting the producer, scanning or pairing.
+
+- Running kernel `7.4.0-4-cachyos`: both release markers matched, the Makefile
+  and build config were readable, and the configured compiler was Clang.
+  Clang/LLVM/LLD `23.1.7-4`, make `4.4.1-3.1` and DKMS `3.5.1-1` were present.
+  `CONFIG_MODULES` and `CONFIG_MODULE_SIG` were enabled, `CONFIG_MODULE_SIG_FORCE`
+  was off, `modules_disabled` and `sig_enforce` were false, lockdown was `none`.
+  These observations do not establish signing trust or successful loading.
+- The installed fix2 driver source contained none of the four pairing attribute
+  names. A fresh disposable build of `3974d36f` with `LLVM=1 W=1 KCFLAGS=-Werror`
+  produced all four modules with matching release in `vermagic`. Kbuild warned
+  about shared objects used in several modules. The unsigned `razeraccessory.ko`
+  included all four names and had SHA-256
+  `48e05fc7e8077277176824785944136295587631ade4b71d65c5beb4ad0d66ef`.
+  The binaries were discarded. Build and verify the actual staging bytes
+  separately; do not assume this hash applies to a new build.
+- Frontend `5ba263c` produced receipt SHA-256
+  `dae94fd7c153feb7fa73aa1c9f9172233edaa93a17eff2e3852b32f3dbbb3fe7`
+  twice with the reviewed wheel. The isolated frontend used Python 3.13.13,
+  PySide6 6.12.0 and `tomli-w` 1.2.0; both import origins and the candidate
+  bus class passed. System Python 3.14.10 could import the pinned OpenRazer
+  producer but lacked `tomli_w` for the Naga frontend. Keep the two runtimes
+  separate. All 231 selected tests passed, including eight pairing integrations
+  against that producer with fake hardware. The payload verified again after
+  the tests. No runtime was installed.
+- All three installed `fix2-2` packages reported zero altered files. The
+  installed AppImage matched the v0.6.3 digest. Private rollback material
+  included one prior AppImage and the `fix2-2` and `fix2-1` package sets.
+  The presence of these files does not prove restoration.
+- **Blocker:** the current account has `openrazer` as a supplementary group.
+  The [producer preflight](https://github.com/Rainexn0b/openrazer/blob/3974d36fb29266672a80b3d35df1fec4f7de097a/daemon/openrazer_daemon/misc/local_pairing_config.py)
+  requires the existing device-access group to be the process's real and
+  effective primary group. Do not run the current shell's producer, edit the
+  check, grant permissions or use root to work around this.
+
+### Proposed staging and rollback sequence for review
+
+1. Leave the regular installation, default boot and package set unchanged.
+   Identify the actual known-good boot entry, independent keyboard and recovery
+   media. Prove a return to the normal system without the dock. The installed
+   LTS headers alone cannot establish a recovery route.
+2. Choose an isolated test boot with no normal Naga/OpenRazer autostart or
+   competing remapper. Verify a non-root process context with the required
+   existing primary group. Record the actual kernel, signing policy, runtime
+   paths and rollback steps for that boot. If any are unavailable, stop.
+3. Before any staging, review the exact fresh build and payload receipts,
+   how the test boot will select the candidate driver, and how it will be
+   removed. Obtain staging approval separately. Keep the dock disconnected
+   during preparation. No in-place swap of the running desktop driver.
+4. After approved staging, verify module provenance, exclusive ownership and
+   an activation-free private bus. Follow the [attended handoff](naga-v3-pro-pairing-hardware-handoff.md)
+   for separate approvals for passive admission, one scan and one initial pair.
+   An unknown or occupied slot stops the trial.
+5. Require joined frontend and producer cleanup before any approved recovery.
+   Return to the known-good boot, verify the preserved package, service and
+   configuration state, then check wired operation and the original receiver
+   separately. A software rollback cannot restore a firmware association.
+
 ## Earlier offline checks
 
 The table records the earlier staging review. For the 2026-12-28 builds and

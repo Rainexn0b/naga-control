@@ -14,7 +14,7 @@ attended trial; the daily installation and its rollback stay untouched.
 
 | Component | Development source | Last verified |
 | --- | --- | --- |
-| Naga frontend | `Rainexn0b/naga-control` at `2e79195b88e55da1b49311155af88ddd045b573c` on `dev/transport-063` | Merged `dock-pairing-dev` (`ab19cc1`) onto v0.6.3 (`0848328`), with follow-up fixes in `2910d64`. All 115 focused fake/offscreen tests, Ruff lint/format and Pyright passed. |
+| Naga frontend | `Rainexn0b/naga-control` at `5ba263c0c9302fb6ad4b9e9a68c6cca65572c3ff` on `dev/transport-063` | Includes `dock-pairing-dev` (`ab19cc1`) with follow-up fixes in `2910d64` and the software preflight in `8399b07`. The latest private-bus run used the integrated source. |
 | OpenRazer driver and producer | [`Rainexn0b/openrazer` at `3974d36f`](https://github.com/Rainexn0b/openrazer/tree/3974d36fb29266672a80b3d35df1fec4f7de097a), branch `naga-v3-pro-compat-dock-dev` | 745 tests passed, including 19 foreground runner tests. The runner uses GLib and real private D-Bus with synthetic USB and kernel files in tests. |
 
 The v0.6.3 integration checks covered explicit launcher flags, ineligible scan
@@ -54,11 +54,12 @@ serial private. Neither entry starts a scan automatically.
   the existing configuration and rollback copies; the installed driver
   does not establish pairing support.
 - [x] [Offline software inventory](naga-v3-pro-pairing-staging-review.md#laptop-software-preflight)
-  added at `8399b07`; 46 tests passed on synthetic files. The laptop report
-  and the boot/recovery checks below are still outstanding.
-- [ ] Record laptop kernel/headers, toolchain, module-load policy and working
-  boot/recovery path. Confirm an independent keyboard, a data-capable wired
-  recovery cable and exclusion of other hardware owners.
+  added at `8399b07`; 46 tests passed on synthetic files. The
+  [laptop build and import checks](naga-v3-pro-pairing-staging-review.md#spare-laptop-software-review-2026-12-28)
+  cover the running kernel and private-bus software only.
+- [ ] Verify module acceptance, a known-good boot and recovery path, an
+  independent keyboard, a data-capable wired recovery cable and exclusion of
+  other hardware owners. **No physical dock checks have been performed.**
 - [ ] Prepare and approve the exact laptop staging/rollback plan. Build against
   that laptop's exact target headers; prior desktop builds do not substitute.
   Verify runtime imports and the exact reviewed `dbus-next` payload. The

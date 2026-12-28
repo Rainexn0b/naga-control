@@ -101,6 +101,25 @@ do not prove current availability. A connected check still needs the GATT
 objects linked to that device. Neither diagnostic authorizes input access
 or settings, and the two records are not joined into a physical identity.
 
+### Attended wired → Bluetooth → wired check (2026-12-28)
+
+With the wired mouse disconnected and no receiver or dock attached, the
+operator confirmed normal pointer movement over Bluetooth. The HID check
+returned one candidate. BlueZ 5.88 reported one matching paired, bonded,
+connected, unblocked device on a powered adapter with services resolved.
+The HID service, vendor service, all three characteristic declarations
+and their required flags matched. The same object's `Battery1.Percentage`
+was a byte in range. This was a single cached sample; accuracy and updates
+after sleep or reconnection remain untested.
+
+The installed v0.6.3 service reported `absent`, no transport and no observed
+settings. A separate offscreen check at `5ba263c` used that snapshot and the
+live HID metadata with the development IPC handler and Device tab. It showed
+the hint. After wired reconnection, BlueZ reported disconnected, the Bluetooth
+HID record disappeared and the development view cleared the hint without a
+probe. The development service was not installed or given control of input.
+See the [wired button results](hardware-validation.md#wired-and-bluetooth-transition-2026-12-28).
+
 ## Evidence and remaining work
 
 The OpenRazer `6af8abdc` driver registers the two USB transports. Its

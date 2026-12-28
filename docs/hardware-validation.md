@@ -6,6 +6,22 @@ per-interface and `MSC_SCAN` details needed as sanitized automated-test
 fixtures. This document separates accepted evidence from the remaining capture
 and remapping work.
 
+## Wired and Bluetooth transition (2026-12-28)
+
+The installed v0.6.3 service with the existing `fix2-2` backend reported
+wired software mode ready, 1000 Hz and firmware `v1.0`. The operator pressed
+DPI Up once and then DPI Down once. Separate service snapshots confirmed
+stage 2 (1600 × 1600) → stage 3 (2400 × 2400) → stage 2 (1600 × 1600).
+The operator confirmed a single `x` followed by normal typing after releasing
+the ring-finger button, as configured in the active profile. The saved binding
+was preserved; this run did not exercise held Left Alt.
+
+The operator switched to Bluetooth with neither receiver nor dock attached,
+then returned to wired. The service went from available to absent to available
+(generations 4, 6 and 8). Wired software mode returned at stage 2, with no
+settings failures and zero service restarts. See [Bluetooth observations](bluetooth.md)
+for the separate development checks. No physical dock trial took place.
+
 ## First-Slice Validation Status (2026-09-22, HyperSpeed, 12-button, Wayland)
 
 The complete HyperSpeed first slice passed with the real service composition
