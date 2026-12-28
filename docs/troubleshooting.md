@@ -248,9 +248,19 @@ On the session fallback without `busctl` (likewise may activate):
 dbus-send --session --print-reply --dest=org.nagacontrol.Service1 /org/nagacontrol/Service1 org.nagacontrol.Service1.GetSnapshot
 ```
 
-Require `status` = `available`, then perform physical F13/F14 DPI-stage and F17
-held-ALT down/up checks with one transport and the precautions in
-[Hardware Validation](hardware-validation.md). Installation never proves them.
+### Physical button checks
+
+Require `status` = `available`, one transport and the precautions in
+[Hardware Validation](hardware-validation.md). Check the active profile under
+**Buttons** first. Upgrades keep customized assignments.
+
+- With the default DPI Up/Down actions (F13/F14), note the current stage.
+  If a higher stage exists, press Up once, refresh **Device** and check the
+  observed stage. Press Down once to restore the starting stage and verify it.
+  At the highest stage, reverse the order. A single stage cannot show a change.
+- The ring-finger button (F17) defaults to held Left Alt. If it has been
+  reassigned, check the saved action in a safe context, such as a blank text
+  editor for a letter. A letter binding cannot validate modifier behavior.
 
 ## AppImage cache failure, ENOSPC, or repeated startup attempts
 

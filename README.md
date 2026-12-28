@@ -132,6 +132,10 @@ see [Back, Forward and wheel tilt](docs/navigation-and-wheel-tilt.md).
 
 - Connect only one transport at a time: wired `1532:00E7` or HyperSpeed
   `1532:00E8`. Attaching both causes an OpenRazer identity conflict.
+- This development branch includes [Bluetooth diagnostics](docs/bluetooth.md)
+  and a Device tab hint. Bluetooth settings and remapping remain unavailable.
+  [Mouse Dock Pro pairing](docs/naga-v3-pro-pairing-plan.md) is still awaiting
+  attended hardware validation. Neither feature ships in v0.6.3.
 - Select the attached side plate manually under Device > Profiles. The 6- and
   2-button plates are HyperSpeed-only signatures; wired 6/2 plates are
   uncaptured and not enabled.

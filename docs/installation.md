@@ -88,9 +88,10 @@ On the session fallback without `busctl` (likewise may activate):
 dbus-send --session --print-reply --dest=org.nagacontrol.Service1 /org/nagacontrol/Service1 org.nagacontrol.Service1.GetSnapshot
 ```
 
-Require `status` = `available`, then perform physical F13/F14 DPI-stage and
-F17 held-ALT down/up checks with one transport attached. Installation alone
-establishes none of these checks.
+Require `status` = `available` with one transport attached. Check the active
+profile under **Buttons** before testing. The defaults are F13/F14 DPI-stage
+up/down and F17 (ring finger) held Left Alt. For a customized profile, verify
+the saved actions instead. See [physical checks](troubleshooting.md#physical-button-checks).
 
 ## Service manager selection
 
