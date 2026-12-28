@@ -57,9 +57,12 @@ serial private. Neither entry starts a scan automatically.
   added at `8399b07`; 46 tests passed on synthetic files. The
   [laptop build and import checks](naga-v3-pro-pairing-staging-review.md#spare-laptop-software-review-2026-12-28)
   cover the running kernel and private-bus software only.
-- [ ] Verify module acceptance, a known-good boot and recovery path, an
-  independent keyboard, a data-capable wired recovery cable and exclusion of
-  other hardware owners. **No physical dock checks have been performed.**
+- [x] The operator chose the current spare laptop and confirmed the keyboard
+  and touchpad work independently. Wired data and ordinary reconnection
+  worked. A child-only primary group rehearsal passed.
+- [ ] Verify a known-good boot and recovery path, module acceptance and
+  exclusion of other owners. **No physical dock checks have been performed.**
+  See the [proposed one-boot trial](naga-v3-pro-pairing-staging-review.md#dedicated-laptop-proposed-one-boot-trial).
 - [ ] Prepare and approve the exact laptop staging/rollback plan. Build against
   that laptop's exact target headers; prior desktop builds do not substitute.
   Verify runtime imports and the exact reviewed `dbus-next` payload. The

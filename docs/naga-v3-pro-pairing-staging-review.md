@@ -78,34 +78,68 @@ the dock, starting the producer, scanning or pairing.
   installed AppImage matched the v0.6.3 digest. Private rollback material
   included one prior AppImage and the `fix2-2` and `fix2-1` package sets.
   The presence of these files does not prove restoration.
-- **Blocker:** the current account has `openrazer` as a supplementary group.
+- The current account has `openrazer` as a supplementary group.
   The [producer preflight](https://github.com/Rainexn0b/openrazer/blob/3974d36fb29266672a80b3d35df1fec4f7de097a/daemon/openrazer_daemon/misc/local_pairing_config.py)
   requires the existing device-access group to be the process's real and
-  effective primary group. Do not run the current shell's producer, edit the
-  check, grant permissions or use root to work around this.
+  effective primary group. An approved identity-only child launched through
+  `newgrp openrazer -c` confirmed both GIDs, the unchanged non-root UID and
+  unchanged parent credentials. No password prompt, permission change or
+  producer launch occurred. The ordinary shell still lacks the required
+  primary group.
 
-### Proposed staging and rollback sequence for review
+### Dedicated laptop: proposed one-boot trial
 
-1. Leave the regular installation, default boot and package set unchanged.
-   Identify the actual known-good boot entry, independent keyboard and recovery
-   media. Prove a return to the normal system without the dock. The installed
-   LTS headers alone cannot establish a recovery route.
-2. Choose an isolated test boot with no normal Naga/OpenRazer autostart or
-   competing remapper. Verify a non-root process context with the required
-   existing primary group. Record the actual kernel, signing policy, runtime
-   paths and rollback steps for that boot. If any are unavailable, stop.
-3. Before any staging, review the exact fresh build and payload receipts,
-   how the test boot will select the candidate driver, and how it will be
-   removed. Obtain staging approval separately. Keep the dock disconnected
-   during preparation. No in-place swap of the running desktop driver.
-4. After approved staging, verify module provenance, exclusive ownership and
-   an activation-free private bus. Follow the [attended handoff](naga-v3-pro-pairing-hardware-handoff.md)
-   for separate approvals for passive admission, one scan and one initial pair.
-   An unknown or occupied slot stops the trial.
-5. Require joined frontend and producer cleanup before any approved recovery.
-   Return to the known-good boot, verify the preserved package, service and
-   configuration state, then check wired operation and the original receiver
-   separately. A software rollback cannot restore a firmware association.
+The operator chose the spare laptop's current installation and confirmed
+independent typing and touchpad movement. The USB data cable worked for the
+ordinary wired → Bluetooth → wired check. Post-pair recovery remains untested.
+The sequence below is for review before staging approval.
+
+1. **Prove recovery first.** EFI reported Secure Boot off; the regular and
+   LTS kernels and initramfs files were present. GRUB's menu was not readable
+   by the unprivileged account. Verify the actual normal entry and boot it
+   with the dock and receiver disconnected. Confirm wired recovery and both
+   independent inputs. Do not change boot defaults or rely on an untested LTS
+   entry. A kernel change invalidates the earlier build check.
+2. **Prepare privately.** Rebuild from the pinned sources for the running
+   kernel, verify the actual hashes, vermagic, load policy and import origins,
+   and retain the receipt privately. Use a fresh private, user-owned config
+   disabling legacy startup features. Repeat the identity check in the
+   staging environment. Require the same non-root real/effective UID and
+   both real/effective GIDs equal to the existing access group. Stop on any
+   password prompt or mismatch. No account or group membership edits.
+3. **Exclude existing owners after staging approval.** Both user units were
+   enabled and active, with session D-Bus activation through `dbus-broker`.
+   Preserve service states, launch modes and config digests privately. Quit
+   the GUI, release held controls and join normal Naga shutdown before
+   stopping OpenRazer. Use reviewed, temporary unit conditions under the
+   user runtime directory to prevent both units starting, leaving installed
+   files alone. A runtime mask alone can lose to the higher-priority user
+   Naga unit. Verify the effective conditions, absence of bus owners, no
+   pending jobs, no other sessions or remappers and no direct launches.
+   Stop if activation cannot be excluded. Keep the same login session.
+4. **Stage one transient module only.** Inventory found `razermouse` loaded,
+   `razeraccessory` absent and no other Razer USB device besides the wired
+   Naga. Recheck after disconnecting the mouse with the dock still unplugged;
+   reject any accessory or incumbent `razeraccessory`. The installed udev
+   helper can load the old module on attachment. Before attaching anything,
+   use a separately reviewed administrator step to load only the exact
+   freshly verified `razeraccessory.ko` from a protected staging location.
+   Verify the loaded build identity independently of the installed disk file.
+   Never replace DKMS files, unload a live incumbent, install other modules,
+   rebuild initramfs, change signing policy or edit udev rules. Keep the
+   normal boot and installed mouse driver intact.
+5. **Stop for passive-admission approval.** Only then attach the dock, check
+   binding and access, and use the two foreground processes on an
+   activation-free private bus. The [attended handoff](naga-v3-pro-pairing-hardware-handoff.md)
+   requires separate approvals for one scan and one initial pair. An unknown
+   or occupied slot stops the trial.
+6. **Recovery requires its own approval.** Require joined frontend and
+   producer cleanup. Disconnect the dock before a normal reboot clears the
+   transient driver and runtime conditions. Verify the preserved package,
+   service and configuration state and the absence of the candidate module.
+   Check wired operation and the original receiver separately. A software
+   rollback cannot restore a firmware association. If cleanup is uncertain,
+   keep the owners isolated and obtain operator review before any change.
 
 ## Earlier offline checks
 
