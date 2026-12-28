@@ -126,6 +126,10 @@ service after confirmation; that restart never touches OpenRazer. See
 
 ## Safety and limitations
 
+New two-button profiles use front = Forward and rear = Back. Saved profiles
+keep their assignments. For the mapping steps and horizontal scroll behavior,
+see [Back, Forward and wheel tilt](docs/navigation-and-wheel-tilt.md).
+
 - Connect only one transport at a time: wired `1532:00E7` or HyperSpeed
   `1532:00E8`. Attaching both causes an OpenRazer identity conflict.
 - Select the attached side plate manually under Device > Profiles. The 6- and

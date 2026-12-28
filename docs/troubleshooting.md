@@ -72,7 +72,7 @@ does not guarantee Secure Boot trust or module loading.
 
 If a Devuan/SysVinit `systemctl` shim rejects `--value`, use a matching
 installer and AppImage with experimental [session support](non-systemd.md)
-(included in the v0.6.2 prerelease). On a fresh install, `auto` can fall
+(included in v0.6.3 stable). On a fresh install, `auto` can fall
 back to the desktop session bus, or pass `--service-manager session` to
 the managed installer to skip the systemd probe. v0.5.1 lacks this
 integration and the `PrepareShutdown`/`Exit` API. Existing systemd
@@ -254,7 +254,7 @@ held-ALT down/up checks with one transport and the precautions in
 
 ## AppImage cache failure, ENOSPC, or repeated startup attempts
 
-The unreleased launcher reuses matching links in
+The launcher reuses matching links in
 `${XDG_CACHE_HOME:-$HOME/.cache}/naga-control/host-openrazer` without rewriting
 them. Creating or replacing a link still requires writable cache storage. A
 preparation failure prints the cache path and exits with status **75 before

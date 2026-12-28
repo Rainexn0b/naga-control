@@ -273,7 +273,10 @@ def test_latest_promotion_uses_published_stable_versions(
     ("version", "published", "prerelease", "latest"),
     [
         ("0.6.0", "v0.5.1\nv0.6.4\n", "true", "false"),
-        ("0.6.4", "v0.5.1\n", "true", "false"),
+        ("0.6.2", "v0.5.1\n", "true", "false"),
+        ("0.6.3", "v0.5.1\nv0.6.2\n", "false", "true"),
+        ("0.6.3", "v0.6.4\n", "false", "false"),
+        ("0.6.4", "v0.6.3\n", "false", "true"),
         ("0.7.0", "v0.5.1\nv0.6.0\nv0.6.4\n", "false", "true"),
         ("0.5.1", "v0.5.0\n", "false", "true"),
         ("1!0.6.0", "", "false", "true"),

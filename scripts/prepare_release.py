@@ -97,7 +97,8 @@ def is_prerelease_version(version: Version) -> bool:
     return (
         version.is_prerelease
         or version.is_devrelease
-        or (version.epoch == 0 and version.release[:2] == (0, 6))
+        # v0.6.0 through v0.6.2 shipped as unsuffixed testing releases.
+        or (version.epoch == 0 and version.release[:2] == (0, 6) and version < Version("0.6.3"))
     )
 
 

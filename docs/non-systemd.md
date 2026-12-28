@@ -1,6 +1,6 @@
 # Non-systemd desktop sessions
 
-Experimental session support is included in the v0.6.2 prerelease.
+Experimental session support is included in v0.6.3 stable.
 Attended Devuan and hardware validation are still pending. Use the managed
 installer and AppImage from the same supporting release. v0.5.1 lacks
 the session integration and lifecycle API.
@@ -32,10 +32,10 @@ The managed shell installer owns one flag:
 For a fresh Devuan/SysVinit install where a `systemctl` shim rejects
 `--value`, pass `--service-manager session` to the managed installer.
 This skips `systemctl` and `busctl` entirely. For example, from the
-v0.6.2 prerelease checkout:
+v0.6.3 checkout:
 
 ```bash
-./install.sh --version v0.6.2 --service-manager session
+./install.sh --version v0.6.3 --service-manager session
 ```
 
 For another supporting release, use its checkout and tag together. Look

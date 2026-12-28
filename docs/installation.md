@@ -130,7 +130,7 @@ than pretending an old binary supports it.
 
 ## App-only default and backend opt-in
 
-v0.6.3 ships the AppImage and checksum only. Ubuntu, Debian, Fedora,
+v0.6.3 is an app-only release with an AppImage and checksum. Ubuntu, Debian, Fedora,
 openSUSE, other distributions and session-mode users need a compatible
 manual backend. See [Required OpenRazer](release-notes.md#required-openrazer)
 for the source revision and Ubuntu build steps.

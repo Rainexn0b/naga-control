@@ -18,6 +18,52 @@ installing or upgrading.
 
 ### Fixed
 
+## [0.6.3] - 2026-12-28
+
+Stable release. Use the [standard installer](README.md#recommended-stable-release)
+without `--prerelease` to upgrade from v0.5.1 or the v0.6.0-v0.6.2 testing
+releases. Select **Quit** in the tray and release held buttons first.
+
+### Fixed
+
+- Back and Forward now emit the standard Linux navigation buttons, including
+  when assigned to the DPI controls (#11, #12). New two-button profiles use
+  front = Forward and rear = Back. Saved profiles retain their assignments.
+  [Wheel tilt on passthrough](docs/navigation-and-wheel-tilt.md) scrolls
+  horizontally on supported axes in software mode.
+- The installer checks for a running GUI before upgrading and reports the
+  final service state after a failed prerequisite change. Release builds test
+  the packaged DKMS wrapper. It accepts `LLVM=1` on Clang kernels (#10).
+  Updating the AppImage alone does not replace an older driver.
+- When USB detects the mouse or receiver but OpenRazer has no match, the
+  Device tab now identifies the transport and links to
+  [diagnostic steps](docs/troubleshooting.md#usb-detected-but-no-openrazer-match)
+  (#15). Ubuntu users can build matching packages with the explicit fix3 pin.
+
+### Also new since v0.5.1
+
+- Experimental [non-systemd desktop sessions](docs/non-systemd.md) with
+  `--service-manager session` (#8), comma and period bindings, a tray charging
+  indicator and protection against startup loops when disk space runs out.
+- An explicitly opt-in local OpenRazer build on eligible Arch/CachyOS systems
+  with user systemd, including a repair offer for a matching managed backend
+  missing active-kernel DKMS modules.
+
+### Hardware and upgrade notes
+
+- Use only Naga V3 Pro wired `1532:00E7` or HyperSpeed `1532:00E8`, one
+  transport at a time. Dock pairing and Bluetooth are not supported.
+  Do not run the GUI or service as root.
+- [OpenRazer is a separate prerequisite](docs/release-notes.md#required-openrazer).
+  The CI baseline is `Rainexn0b/openrazer` branch `naga-v3-pro-compat`,
+  commit `6af8abdce9fae433e53ac187615263b43a54e525`. Arch packages
+  `3.12.1.pr2904.fix3-1` are not attached to this app-only release.
+  The local build resolves the compatible branch at install time. Other
+  distributions and session mode require manual backend setup.
+- After backend changes, reboot and verify the loaded driver, daemon and
+  Python client before testing input. No new physical hardware or Devuan
+  validation is claimed for this release.
+
 ## [0.6.2] - 2026-12-06
 
 This opt-in testing prerelease addresses the v0.6.1 Clang-DKMS install failure.
