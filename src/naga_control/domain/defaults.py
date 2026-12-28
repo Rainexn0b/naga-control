@@ -30,8 +30,8 @@ def default_configuration() -> Configuration:
                 Binding(as_logical_control("ring_finger"), KeyAction("left_alt")),
             ),
             plate_2=(
-                Binding(as_logical_control("side_2_front"), MouseButtonAction("back")),
-                Binding(as_logical_control("side_2_rear"), MouseButtonAction("forward")),
+                Binding(as_logical_control("side_2_front"), MouseButtonAction("forward")),
+                Binding(as_logical_control("side_2_rear"), MouseButtonAction("back")),
             ),
             plate_6=tuple(
                 Binding(as_logical_control(f"side_6_{number}"), KeyAction(str(number)))

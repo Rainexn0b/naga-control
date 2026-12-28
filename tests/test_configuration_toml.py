@@ -23,8 +23,8 @@ def test_defaults_are_complete_and_immutable() -> None:
     assert profile.bindings.action_for("dpi_up", 12) == DeviceAction("dpi_stage_up")
     assert profile.bindings.action_for("dpi_down", 12) == DeviceAction("dpi_stage_down")
     assert profile.bindings.action_for("ring_finger", 12) == KeyAction("left_alt")
-    assert profile.bindings.action_for("side_2_front", 2) == MouseButtonAction("back")
-    assert profile.bindings.action_for("side_2_rear", 2) == MouseButtonAction("forward")
+    assert profile.bindings.action_for("side_2_front", 2) == MouseButtonAction("forward")
+    assert profile.bindings.action_for("side_2_rear", 2) == MouseButtonAction("back")
     assert [
         profile.bindings.action_for(as_logical_control(f"side_6_{number}"), 6)
         for number in range(1, 7)
@@ -41,6 +41,22 @@ def test_defaults_are_complete_and_immutable() -> None:
     assert profile.power.idle_seconds == 300
     with pytest.raises(FrozenInstanceError):
         profile.power.idle_seconds = 60  # type: ignore[misc]
+
+
+def test_saved_two_button_order_and_passthrough_are_never_replaced_with_defaults() -> None:
+    data = to_toml_data(default_configuration())
+    data["revision"] = 27
+    bindings = cast(dict[str, object], _profile_data(data)["bindings"])
+    for plate in (
+        {
+            "side_2_front": {"type": "mouse_button", "button": "back"},
+            "side_2_rear": {"type": "mouse_button", "button": "forward"},
+        },
+        {},
+    ):
+        bindings["plate_2"] = plate
+        parsed = parse_toml(tomli_w.dumps(data))
+        assert to_toml_data(parsed) == data
 
 
 def test_tomli_w_round_trip_preserves_every_v1_setting() -> None:

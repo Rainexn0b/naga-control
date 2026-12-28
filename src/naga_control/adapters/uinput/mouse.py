@@ -23,11 +23,14 @@ class UInputLike(Protocol):
 
 class _Ecodes(Protocol):
     EV_KEY: int
+    EV_REL: int
+    REL_X: int
+    REL_Y: int
     BTN_LEFT: int
     BTN_RIGHT: int
     BTN_MIDDLE: int
-    BTN_BACK: int
-    BTN_FORWARD: int
+    BTN_SIDE: int
+    BTN_EXTRA: int
     BUS_VIRTUAL: int
 
 
@@ -128,11 +131,16 @@ def create_virtual_mouse() -> VirtualMouse:
         "left": ecodes.BTN_LEFT,
         "right": ecodes.BTN_RIGHT,
         "middle": ecodes.BTN_MIDDLE,
-        "back": ecodes.BTN_BACK,
-        "forward": ecodes.BTN_FORWARD,
+        # Desktop navigation uses the conventional mouse buttons 8 and 9.
+        "back": ecodes.BTN_SIDE,
+        "forward": ecodes.BTN_EXTRA,
     }
     device = factory(
-        events={ecodes.EV_KEY: tuple(button_codes.values())},
+        # Advertise a relative pointer for desktop classification. Motion stays on the proxy.
+        events={
+            ecodes.EV_KEY: tuple(button_codes.values()),
+            ecodes.EV_REL: (ecodes.REL_X, ecodes.REL_Y),
+        },
         name=VIRTUAL_MOUSE_NAME,
         phys=VIRTUAL_MOUSE_PHYS,
         bustype=ecodes.BUS_VIRTUAL,

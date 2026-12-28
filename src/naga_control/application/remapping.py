@@ -7,7 +7,7 @@ from contextlib import suppress
 from typing import Protocol
 
 from naga_control.adapters.evdev.discovery import EventNode, NagaConnection
-from naga_control.adapters.evdev.frames import FrameParser
+from naga_control.adapters.evdev.frames import EV_REL, FrameParser
 from naga_control.adapters.evdev.signatures import translations_for
 from naga_control.adapters.evdev.source import AsyncInputSource
 from naga_control.adapters.uinput.proxy import prepare_ready_proxy
@@ -95,11 +95,14 @@ def create_source_reader(
     readiness_waiter: SourceProxyReadinessWaiter,
 ) -> SourceReader:
     """Build the ordered, proxy-before-grab path for one known physical node."""
-    planner = FramePlanner(ActionDispatcher(profile))
+    spec = source.forwarding_proxy_spec
+    planner = FramePlanner(
+        ActionDispatcher(profile), relative_axes=spec.capabilities.get(EV_REL, ())
+    )
     consumer = SourceFrameConsumer(
         planner,
         source,
-        _proxy_preparer(source.forwarding_proxy_spec, proxy_factory, readiness_waiter),
+        _proxy_preparer(spec, proxy_factory, readiness_waiter),
         keyboard,
         mouse,
         device_actions,
