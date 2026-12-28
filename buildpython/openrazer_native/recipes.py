@@ -11,8 +11,12 @@ LOCAL_ROLES: tuple[str, ...] = (
 )
 
 EXPECTED_REPO = "Rainexn0b/openrazer"
-EXPECTED_COMMIT = "26b0eeb5ed70d638fa3528851adcd5e58369a7f5"
-EXPECTED_PKGVER = "3.12.1.pr2904.fix2"
+# Keep the old helper's default pin, and allow an explicit matching fix3
+# build. A package version alone cannot identify the underlying source.
+SOURCE_VERSIONS = {
+    "26b0eeb5ed70d638fa3528851adcd5e58369a7f5": "3.12.1.pr2904.fix2",
+    "6af8abdce9fae433e53ac187615263b43a54e525": "3.12.1.pr2904.fix3",
+}
 EXPECTED_PKGREL = "1"
 ALLOWED_BRANCHES: tuple[str, ...] = ("test-pr-2904-edualb", "naga-v3-pro-compat")
 

@@ -12,6 +12,30 @@ permissions:
   contents: read
 
 jobs:
+  ubuntu-backend:
+    name: Build and audit local OpenRazer packages (Ubuntu 24.04)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y dpkg-dev python3-setuptools
+      - name: Verify the pinned build without installing packages or loading modules
+        run: |
+          source_dir=$(mktemp -d)
+          output=$(mktemp -d)
+          git -C "$source_dir" init
+          git -C "$source_dir" fetch --depth=1 https://github.com/Rainexn0b/openrazer.git 6af8abdce9fae433e53ac187615263b43a54e525
+          git -C "$source_dir" checkout --detach FETCH_HEAD
+          /usr/bin/python3 -B -m buildpython.openrazer_native --family debian \
+            --pin buildpython/openrazer_packages/pin.conf --source "$source_dir" --output "$output"
+          cd "$output"
+          sha256sum --strict --check openrazer-native-packages.sha256
+
   quality:
     name: Quality Gate (Python 3.12)
     runs-on: ubuntu-latest

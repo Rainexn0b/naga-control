@@ -65,6 +65,19 @@ def test_pin_rejects_wrong_cohort(tmp_path: Path) -> None:
         validation.read_and_check_pin(pin_path)
 
 
+def test_explicit_fix3_build_requires_matching_source_and_version(tmp_path: Path) -> None:
+    pin_path = Path(__file__).resolve().parents[1] / "buildpython/openrazer_packages/pin.conf"
+    pin = validation.read_and_check_pin(pin_path)
+    assert recipes.package_version(pin) == "3.12.1.pr2904.fix3-1"
+    assert all("fix3-1_all.deb" in name for name in recipes.expected_filenames("debian", pin))
+    path = tmp_path / "mixed.conf"
+    text = pin_path.read_text(encoding="ascii")
+    for mixed in (text.replace("fix3", "fix2"), text.replace(pin["OPENRAZER_COMMIT"], COMMIT)):
+        path.write_text(mixed, encoding="ascii")
+        with pytest.raises(ValueError, match="package version"):
+            validation.read_and_check_pin(path)
+
+
 def test_family_and_root_guards() -> None:
     with pytest.raises(ValueError, match="Unsupported family"):
         validation.check_family("arch")

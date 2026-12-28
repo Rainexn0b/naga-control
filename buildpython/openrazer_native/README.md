@@ -6,7 +6,11 @@ modules, start daemons, or claim hardware support.
 
 ## Pinned source
 
-- Fork `Rainexn0b/openrazer`, commit
+- Naga Control v0.6.3: pass `--pin buildpython/openrazer_packages/pin.conf`
+  for `Rainexn0b/openrazer` commit
+  `6af8abdce9fae433e53ac187615263b43a54e525`, packaged as
+  `3.12.1.pr2904.fix3-1`. See the [Ubuntu build instructions](../../docs/release-notes.md#required-openrazer).
+- The legacy native helper still defaults to commit
   `26b0eeb5ed70d638fa3528851adcd5e58369a7f5`, packaged as
   `3.12.1.pr2904.fix2-1`.
 - Branch labels `test-pr-2904-edualb` and `naga-v3-pro-compat` are aliases;
@@ -31,7 +35,8 @@ at the full pinned SHA; output must be an owned private empty
 directory.
 
 ```bash
-python -m buildpython.openrazer_native \
+/usr/bin/python3 -B -m buildpython.openrazer_native \
+  --pin buildpython/openrazer_packages/pin.conf \
   --family debian --source /path/to/pinned-source --output /path/to/private-empty-output
 ```
 
@@ -48,7 +53,7 @@ activation, `systemctl`, device queries, or raw network clones.
   with `PREFIX=/usr`; forbidden targets include `driver_install`,
   `depmod`, and `xdg_autostart`.
 - Driver stages `setup_dkms`, `udev_install`, `appstream_install` with
-  `UDEV_PREFIX=/usr`, `DKMS_VER=3.12.1.pr2904.fix2`, a patched
+  `UDEV_PREFIX=/usr`, the pin's `DKMS_VER` without the package release, a patched
   `dkms.conf` (`PACKAGE_VERSION`, `MAKE="./dkms-make ${kernelver}"`),
   the vetted `dkms-make` wrapper, and the `openrazer` group transform.
 - Daemon resources come from `install-resources`, `install-systemd`,
@@ -64,8 +69,8 @@ activation, `systemctl`, device queries, or raw network clones.
 - RPMs are built via a private topdir `rpmbuild` from the owned
   static spec template and staged payload; no `Source0` network,
   no `%post` activation.
-- Filenames are canonical: `role_3.12.1.pr2904.fix2-1_all.deb` and
-  `role-3.12.1.pr2904.fix2-1.noarch.rpm`. No meta/doc/debug extras.
+- Filenames are canonical: `role_<version>_all.deb` and
+  `role-<version>.noarch.rpm`. No meta/doc/debug extras.
 - `openrazer-native-packages.sha256` (3 rows) and `native-build.json`
   (`schema=1`) are written only after the full cohort passes audit.
   Checksums are corruption detection, not published signed release
@@ -79,12 +84,9 @@ activation, `systemctl`, device queries, or raw network clones.
   smoked; no blanket distro certification is claimed.
 - This builder stays build-only and unprivileged: no package installs,
   dependency provisioning, module loads, group changes, or daemon
-  activation. Normal installs use the separate opt-in first-install-only
-  helper `../../scripts/install_openrazer_native.sh` on exact named
-  Ubuntu/Debian/Fedora/Leap/TW hosts; see
-  `../../docs/release-notes.md#local-native-installer-ubuntudebian-fedora-opensuse`
-  for prerequisites, consent, and limits.
-- Build evidence only: rootless pinned-source builds passed package and
+  activation. The separate first-install helper targets fix2 and refuses
+  v0.6.x. Review and install matching packages manually.
+- Historical fix2 build evidence only: rootless pinned-source builds passed package and
   output audits plus the native-helper output validator on Ubuntu
   22.04.5, Fedora 44, and openSUSE TW 20261009, with no OpenRazer
   install, DKMS compile/load, service, GUI, or hardware run claimed.

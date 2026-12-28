@@ -47,11 +47,12 @@ def read_and_check_pin(pin_path: Path) -> dict[str, str]:
     pin = read_pin(pin_path)
     if pin["OPENRAZER_FORK_REPO"] != recipes.EXPECTED_REPO:
         raise ValueError("Pin fork repository does not match cohort")
-    if pin["OPENRAZER_COMMIT"] != recipes.EXPECTED_COMMIT:
+    expected_version = recipes.SOURCE_VERSIONS.get(pin["OPENRAZER_COMMIT"])
+    if expected_version is None:
         raise ValueError("Pin commit does not match cohort")
     if pin["OPENRAZER_BRANCH"] not in recipes.ALLOWED_BRANCHES:
         raise ValueError("Pin branch label is not an accepted alias")
-    if pin["OPENRAZER_PKGVER"] != recipes.EXPECTED_PKGVER:
+    if pin["OPENRAZER_PKGVER"] != expected_version:
         raise ValueError("Pin package version does not match cohort")
     if pin["OPENRAZER_PKGREL"] != recipes.EXPECTED_PKGREL:
         raise ValueError("Pin package release does not match cohort")
