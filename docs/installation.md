@@ -39,72 +39,15 @@ channel; the selected tag supplies both. `NAGA_CONTROL_BOOTSTRAP_REF` and
 version cannot diverge. To pin either channel, omit `--prerelease` and use
 the explicit tags below.
 
-### v0.6.2 testing prerelease
+### v0.6.3 stable
 
-Check [GitHub releases](https://github.com/Rainexn0b/naga-control/releases)
-first. Once v0.6.2 is published, retest with the same public README command,
-from outside both checkouts and as the normal desktop user:
+To upgrade from v0.6.0, v0.6.1 or v0.6.2, select **Quit** in the tray
+and use the stable command above without `--prerelease`. Check the
+[published releases](https://github.com/Rainexn0b/naga-control/releases)
+before pinning a tag. A previous testing release can still be the newest
+prerelease even after a newer stable build ships.
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
-```
-
-Confirm that the prerelease selector chose v0.6.2; if it did not, stop rather
-than pinning a different channel or release. Do not add `--install-openrazer`
-or set `NAGA_CONTROL_INSTALL_OPENRAZER`; the ordinary command exercises the
-default-no repair consent on the qualifying managed exact Arch/CachyOS state
-where active-kernel DKMS is unambiguously missing. A healthy matching backend
-stays unchanged.
-
-The candidate compiles the exact staged source for the active kernel before
-stopping Naga, passing `LLVM=1` for a Clang-configured kernel. There is no
-automatic restart, retry, or rollback. After a completed package transaction,
-reboot and verify fresh current-kernel DKMS/module state and consistent source
-stamps before physical testing, one transport at a time. App verification does
-not establish hardware readiness. See the
-[v0.6.2 notes](release-notes.md#v062-testing-prerelease);
-the two-asset appimage-only profile does not alter stable or v0.6.0/v0.6.1
-behavior.
-
-### v0.6.1 testing prerelease
-
-Check [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
-publication status first. To test v0.6.1 once it is published, run the README
-command from outside both checkouts. It follows the latest published
-prerelease, so verify that it selects v0.6.1:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh --prerelease
-```
-
-This candidate uses only `Naga-Control-x86_64.AppImage` and its `.sha256`
-sidecar; stable and v0.6.0 assets and behavior are unchanged. Its optional
-local OpenRazer build is limited to exact Arch, Arch Linux, and CachyOS
-identities with pacman and the systemd user manager; session-manager installs
-stay app-only with a manual backend. It uses the current exact
-`naga-v3-pro-compat` branch commit resolved
-at install, which may differ from CI baseline
-`6af8abdce9fae433e53ac187615263b43a54e525`. Builds use installed tools and
-matching kernel headers; the pilot host has them, but this path does not perform
-a general system upgrade or promise to install build prerequisites.
-
-Backend setup requires interactive default-no consent. With the normal command,
-unsupported hosts, manual, partial, mixed or unknown backends, disabled opt-in,
-and declined consent remain app-only with packages unchanged. An explicit
-backend request is refused on unsupported hosts, session mode, or unknown and
-non-cohesive inventory rather than bypassing those checks. The source build and
-package validation complete before Naga is stopped; then review one pacman transaction.
-There is no forced downgrade, live OpenRazer/module restart, automatic backend
-rollback, or rollback guarantee. A previous verified package set is useful if
-available but is not required for this local pilot. Stop if package verification
-fails, keep the evidence, and inspect before proceeding. Reboot/re-login and
-installed source, kernel/DKMS, daemon, runtime, and physical checks are still
-required; no hardware pass is claimed. App-only and unverified-image messages
-are shorter; app-only status still says the backend is unchanged and does not
-imply hardware readiness. Existing AppImage verification and pre-stop package
-validation safeguards remain in force. Use only one `1532:00E7` or `1532:00E8`
-transport at a time, and never run the GUI or service as root. See the
-[v0.6.1 candidate notes](release-notes.md#v061-testing-prerelease) for limits.
+### Pin a specific release
 
 For a reproducible install, download the outer bootstrap from the same
 published tag, then pin both the bootstrap and the artifact:
@@ -130,8 +73,8 @@ release's canonical `.sha256` sidecar and AppImage bytes before execution,
 replacement, or `sudo`, and keeps at most one verified rollback pair. See
 [upgrades and recovery](troubleshooting.md#installer-upgrades-and-rollback).
 
-A successful install enables and starts the mapping service, which is not
-hardware readiness: replug the target mouse after any udev reload, then
+If the installer deferred activation, complete the prerequisite steps
+and reboot first. Replug the target mouse after any udev reload, then
 verify with a read-only snapshot (it can D-Bus-activate the service; the
 installer only prints it). On systemd backends:
 
@@ -187,22 +130,25 @@ than pretending an old binary supports it.
 
 ## App-only default and backend opt-in
 
-The ordinary install is app-only by default. On eligible Arch/pacman and
-exact named Ubuntu/Debian/Fedora/openSUSE hosts with an entirely absent
-backend, it offers consented first-install setup of the pinned cohort:
-Arch/pacman uses optional prebuilt release assets, while exact named
-Ubuntu/Debian/Fedora/openSUSE hosts build local unsigned
-`openrazer-*-local` packages from the same pinned source. Existing, partial,
-manual, or unknown backends are left unchanged and other hosts stay
-app-only. Declining, EOF, or no TTY stays app-only with hardware
-prerequisites reported as not ready.
-`NAGA_CONTROL_INSTALL_OPENRAZER` unset offers when entirely absent; `=1` is
-explicit opt-in; `=0` skips even with `--install-openrazer`; any other value
-is an error. Native routes are first-install only even when explicit; only
-Arch keeps a reviewed explicit reinstall path. Activation is deferred (units
-are enabled without starting them), so reboot or re-login and verify
-OpenRazer first. Never fetch and execute a helper directly
-(`scripts/install_openrazer.sh` or `scripts/install_openrazer_native.sh`).
+v0.6.3 ships the AppImage and checksum only. Ubuntu, Debian, Fedora,
+openSUSE, other distributions and session-mode users need a compatible
+manual backend. See [Required OpenRazer](release-notes.md#required-openrazer)
+for the source revision and Ubuntu build steps.
+
+On Arch/CachyOS with pacman and user systemd, the ordinary command can offer
+an unprivileged local build for an absent or recognized managed backend.
+Install build tools and matching kernel headers first. Review the resolved
+source commit and pacman transaction. Manual, partial or unknown installations
+stay unchanged. `--install-openrazer` explicitly requests this path and
+fails on ineligible hosts. `NAGA_CONTROL_INSTALL_OPENRAZER=1` also requests it;
+`=0` skips backend setup even with the flag.
+
+A healthy matching backend stays unchanged. If its active-kernel DKMS
+installation is clearly missing, declining the repair leaves both the app
+and backend unchanged. On acceptance, the installer compiles the staged
+source before stopping Naga, passing `LLVM=1` on Clang kernels. After a
+package change, reboot and verify DKMS, source stamps and the daemon.
+There is no automatic backend rollback or live module reload.
 
 ## FUSE2 runtime (manual per-release references)
 

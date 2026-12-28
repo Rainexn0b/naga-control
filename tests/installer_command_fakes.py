@@ -25,6 +25,13 @@ with (root / "commands.jsonl").open("a") as log:
 if name == "id":
     print({"-u": state.get("uid", str(os.getuid())), "-un": "desktop-user", "-nG": state["groups"]}[args[0]])
 elif name == "installer-helper":
+    if args[-1:] == ["--install"]:
+        if state.get("gui_appears_during_helper"):
+            uid = state.get("uid", str(os.getuid()))
+            (root / "unix-sockets").write_text(f"000000: 00000002 00000000 00010000 0001 01 1234 @org.nagacontrol.NagaControl-gui-{uid}\n")
+        if state.get("reactivate_during_helper"):
+            state["service_state"] = "active"
+            (root / "state.json").write_text(json.dumps(state))
     if len(args) == 3 and args[0] == "--version":
         if args[2] == "--preflight":
             print("fake prerequisite preflight: " + " ".join(args))
@@ -181,6 +188,9 @@ elif name == "systemctl":
         print("fake systemd")
         sys.exit(state.get("systemd_failure", 0))
     if args == ["--user", "show", "naga-control.service", "--property=ActiveState", "--value"]:
+        if state.get("reactivate_after_cleanup") and state.get("stop_count", 0) >= 2:
+            state["service_state"] = "active"
+            (root / "state.json").write_text(json.dumps(state))
         print(state.get("service_state", "inactive"))
         sys.exit(0)
     if args == ["--user", "show", "naga-control.service", "--property=UnitFileState", "--value"]:
@@ -201,6 +211,8 @@ elif name == "systemctl":
             (root / "state.json").write_text(json.dumps(state))
         sys.exit(1)
     if args[1] == "stop" or (args[1] == "disable" and "--now" in args):
+        if args[1] == "stop":
+            state["stop_count"] = state.get("stop_count", 0) + 1
         state["service_state"] = state.get("stop_state", "inactive")
         if args[1] == "stop" and state.get("mutate_image_on_stop"):
             target = root / "home/.local/bin/naga-control.AppImage"
@@ -234,7 +246,12 @@ elif name == "stat":
     else:
         assert args[:2] == ["-c", "%F"], args
         print("character special file" if not state.get("fuse_runtime_missing") else "regular file")
-elif name in ("install", "udevadm", "cc", "make", "dkms", "clang", "ld.lld", "llvm-ar", "llvm-nm", "llvm-objcopy", "llvm-objdump", "llvm-readelf", "llvm-strip"):
+elif name == "dkms":
+    assert args == ["status", "-m", "openrazer-driver", "-v", "3.12.1.pr2904.fix3", "-k", "fake-kernel", "-a", "x86_64"], args
+    if state.get("dkms_status_failure"):
+        sys.exit(state["dkms_status_failure"])
+    print(state.get("dkms_status", "openrazer-driver/3.12.1.pr2904.fix3, fake-kernel, x86_64: installed"))
+elif name in ("install", "udevadm", "cc", "make", "clang", "ld.lld", "llvm-ar", "llvm-nm", "llvm-objcopy", "llvm-objdump", "llvm-readelf", "llvm-strip"):
     raise AssertionError("preflight must only discover tools, never build")
 elif name in ("system-python3", "python", "python3"):
     assert args[:2] == ["-I", "-B"], args

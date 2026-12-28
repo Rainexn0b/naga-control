@@ -102,8 +102,11 @@ def test_arch_prerequisites_and_unprivileged_build_without_sudoers() -> None:
     assert "runuser -u builduser -- makepkg --verifysource" in package
     assert "runuser -u builduser -- makepkg --cleanbuild --log" in package
     assert "--packages-only --create-checksums --check-imports" in package
-    assert 'make KERNELDIR="$header" LLVM=1 driver' in package
-    assert 'make KERNELDIR="$header" driver' in package
+    assert 'bsdtar -xf "${packages[0]}" -C "$stage"' in package
+    assert 'cd "${sources[0]}"' in package
+    assert 'sh ./dkms-make "$kernel" LLVM=1' in package
+    assert 'sh ./dkms-make "$kernel"' in package
+    assert 'make KERNELDIR="$header" LLVM=1 driver' not in package
     assert "modprobe" not in package
 
 

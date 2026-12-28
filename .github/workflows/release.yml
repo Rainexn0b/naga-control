@@ -136,20 +136,30 @@ jobs:
           chown -R builduser:builduser "$GITHUB_WORKSPACE"
           runuser -u builduser -- makepkg --verifysource
           runuser -u builduser -- makepkg --cleanbuild --log
-      - name: Compile gates against Arch mainline and LTS headers (no module loading)
+      - name: Compile packaged DKMS wrapper against Arch mainline and LTS headers (no module loading)
         working-directory: buildpython/openrazer_packages
         run: |
           runuser -u builduser -- bash -eu -c '
             headers=(/usr/lib/modules/*/build)
             test "${#headers[@]}" -ge 2
-            cd src/openrazer
+            packages=(openrazer-driver-dkms-local-*.pkg.tar.zst)
+            test "${#packages[@]}" = 1
+            stage="$(mktemp -d)"
+            cleanup_stage() { rm -rf -- "$stage"; }
+            trap cleanup_stage EXIT
+            bsdtar -xf "${packages[0]}" -C "$stage"
+            sources=("$stage"/usr/src/openrazer-driver-*)
+            test "${#sources[@]}" = 1
+            cd "${sources[0]}" || exit 1
             for header in "${headers[@]}"; do
               test -r "$header/.config"
               make KERNELDIR="$header" clean
+              kernel="${header%/build}"
+              kernel="${kernel##*/}"
               if grep -q "^CONFIG_CC_IS_CLANG=y" "$header/.config"; then
-                make KERNELDIR="$header" LLVM=1 driver
+                sh ./dkms-make "$kernel" LLVM=1
               else
-                make KERNELDIR="$header" driver
+                sh ./dkms-make "$kernel"
               fi
             done
           '

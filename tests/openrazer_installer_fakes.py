@@ -192,6 +192,7 @@ def harness(tmp_path: Path) -> InstallerHarness:
     (root / "libfuse.so.2").touch()
     (root / "fuse-device").touch()
     (root / "filesystems").write_text("nodev\tfuse\n")
+    (root / "unix-sockets").write_text("Num RefCount Protocol Flags Type St Inode Path\n")
     build = root / "modules/fake-kernel/build"
     build.mkdir(parents=True)
     (build / "Makefile").touch()
@@ -230,6 +231,7 @@ def stage_app_installer(fake: InstallerHarness, *, helper: str | None = None) ->
     source = source.replace("/dev/fuse", str(fake.root / "fuse-device"))
     source = source.replace("/sys/module/fuse", str(fake.root / "missing-fuse-module"))
     source = source.replace("/proc/filesystems", str(fake.root / "filesystems"))
+    source = source.replace("/proc/net/unix", str(fake.root / "unix-sockets"))
     source = source.replace("/etc/os-release", str(fake.root / "os-release"))
     source = source.replace("/usr/lib/os-release", str(fake.root / "vendor-os-release"))
     source = source.replace("/usr/bin/python3", str(fake.root / "bin/system-python3"))

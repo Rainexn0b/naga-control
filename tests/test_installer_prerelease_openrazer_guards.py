@@ -50,6 +50,22 @@ def test_local_route_rejects_arch_like_derivative_identity(tmp_path: Path) -> No
     assert not _local_helper_urls(commands)
 
 
+def test_stable_ubuntu_directs_to_matching_backend_without_package_changes(tmp_path: Path) -> None:
+    for explicit in (False, True):
+        fake, script = offer_harness(tmp_path / str(explicit))
+        write_os(fake, 'ID=ubuntu\nVERSION_ID="24.04"\n')
+        flags = ["--install-openrazer"] if explicit else []
+        result, commands = fake.run("--version", "v0.6.3", *flags, script=script)
+        assert (result.returncode != 0) == explicit, result.stderr
+        assert "/blob/v0.6.3/docs/release-notes.md#required-openrazer" in (
+            result.stderr if explicit else result.stdout
+        )
+        assert not _local_helper_urls(commands)
+        assert not any(
+            token in {"apt-get", "pacman", "installer-helper"} for cmd in commands for token in cmd
+        )
+
+
 def test_implicit_managed_cohort_without_tty_skips_helper_downloads(
     tmp_path: Path,
 ) -> None:

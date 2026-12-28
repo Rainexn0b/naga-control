@@ -1,13 +1,25 @@
 # Release Notes
 
 The root [changelog.md](../changelog.md) is the authoritative versioned release
-history. It contains Unreleased and the dated 0.6.2, 0.6.1, 0.6.0, 0.5.2,
+history. It contains Unreleased and the dated 0.6.3, 0.6.2, 0.6.1, 0.6.0, 0.5.2,
 0.5.1, 0.5.0, 0.4.0, 0.3.0, 0.2.0, and 0.1.4 entries. See GitHub releases for
 current publication status.
 Release publishing extracts only the
 matching version section via `scripts/prepare_release.py`, not this overview
 or the entire changelog. The v0.5.1 and v0.5.0 GitHub bodies use their matching
 `## [0.5.1]` and `## [0.5.0]` sections of the root changelog.
+
+## v0.6.3 (stable)
+
+Use the [stable command](../README.md#recommended-stable-release) for this
+release. `--prerelease` can select an older build. The two downloads are the
+x86_64 AppImage and its SHA-256 sidecar. Close the GUI with **Quit** in the
+tray before updating; closing its window leaves the GUI running.
+
+See [Required OpenRazer](#required-openrazer) for the optional Arch/CachyOS
+build and the manual Ubuntu route. The AppImage does not include an OpenRazer
+driver. [Session mode](non-systemd.md) supports desktops without a systemd
+user manager. Use one wired or HyperSpeed transport at a time.
 
 ## v0.6.2 (testing prerelease)
 
@@ -96,7 +108,7 @@ evidence; if package verification fails, stop and inspect before proceeding.
 
 ## v0.6.0 (testing prerelease)
 
-v0.6.x is opt-in prerelease-only; v0.7.0 is the next planned stable release.
+v0.6.0 through v0.6.2 were opt-in prereleases. v0.6.3 starts stable delivery.
 Prepare any release from CI-green GitHub `main`, and check
 [GitHub releases](https://github.com/Rainexn0b/naga-control/releases) for
 publication status. The matching `## [0.6.0]` section in
@@ -410,14 +422,63 @@ before upgrading; a partial opt-in transaction leaves Naga stopped.
 
 ## Required OpenRazer
 
-For the v0.6.0 prerelease test cohort, the explicitly opt-in Arch/pacman
-baseline is commit
-`6af8abdce9fae433e53ac187615263b43a54e525` on `naga-v3-pro-compat`, packaged as
-`3.12.1.pr2904.fix3-1`. The SHA is authoritative: a different source revision
-has used the same package version string. The existing automated native
-installer remains pinned to the older fix2 cohort and is not wired to this pin.
-Only Arch/CachyOS is designated for full installer testing; other distributions
-are app-only or manual-backend testing for this cohort.
+**v0.6.3:** The Naga V3 Pro must be visible to OpenRazer on the same desktop
+session bus. `lsusb` can see a receiver without the driver or daemon recognizing
+the mouse. Use a compatible driver, daemon, Python client and udev rules from
+one build. The CI baseline is `Rainexn0b/openrazer` at
+`6af8abdce9fae433e53ac187615263b43a54e525` (`3.12.1.pr2904.fix3-1`).
+Check the source stamps: different commits have used that package version.
+Upstream [PR #2904](https://github.com/openrazer/openrazer/pull/2904) was
+still open on 2026-12-28.
+
+**Arch/CachyOS with user systemd:** The [optional local build](#optional-local-openrazer-build)
+resolves the current compatible fork commit at install time. It can differ
+from the CI baseline. The installer can also offer the [active-kernel
+repair](#candidate-scope-and-repair) for a matching managed installation.
+An old `fix2` installation needs a reviewed migration; it is never silently
+replaced. Keep all three old archives and hashes for rollback, and follow the
+[Arch recipe](../buildpython/openrazer_packages/README.md) for a manual build.
+
+**Ubuntu/Debian:** Package setup is manual. The legacy first-install helper
+targets fix2 and refuses this release. To build the three matching local
+packages, use a clean v0.6.3 Naga Control checkout on the target host. You
+need Git, make, dpkg-dev, system Python 3.10+ and python3-setuptools. Run
+as your desktop user from the checkout root:
+
+```bash
+(
+  set -eu
+  source_dir=$(mktemp -d)
+  output=$(mktemp -d)
+  git -C "$source_dir" init
+  git -C "$source_dir" fetch --depth=1 https://github.com/Rainexn0b/openrazer.git 6af8abdce9fae433e53ac187615263b43a54e525
+  git -C "$source_dir" checkout --detach FETCH_HEAD
+  /usr/bin/python3 -B -m buildpython.openrazer_native --family debian \
+    --pin buildpython/openrazer_packages/pin.conf --source "$source_dir" --output "$output"
+  cd "$output"
+  sha256sum --strict --check openrazer-native-packages.sha256
+  printf 'Review packages in %s; source checkout: %s\n' "$output" "$source_dir"
+)
+```
+
+The [Ubuntu 24.04 CI build](https://github.com/Rainexn0b/naga-control/actions/runs/52265587105/job/161629693296)
+passed the package audits and checksum checks for all three packages.
+This covers building only. Before installing, review `native-build.json`,
+dependencies and conflicts, preserve your existing packages, and ensure DKMS,
+matching kernel headers and toolchain are available. Quit the GUI and stop
+the mapping service before a backend change. Review all three local packages
+together in your package manager. Do not mix them with distribution packages
+or force conflicts. Verify DKMS for the running kernel, group membership
+(`openrazer`) and signing policy, reboot, then check the user daemon and
+[service snapshot](installation.md#install-and-update). A successful build
+does not establish module loading, device detection or physical input.
+
+**Other distributions:** See the [manual build notes](#other-distributions-manual-matching-source-native-build).
+
+### Historical v0.5.x and v0.6.0 packaging
+
+The prebuilt Arch and automated fix2 native installation instructions below
+describe earlier release paths. They do not apply to the v0.6.3 AppImage.
 
 Earlier v0.5.x candidate documentation below records the then-current custom
 baseline at commit
@@ -721,9 +782,9 @@ set** only after its released capabilities and recovery behavior for `00E7` and
 
 ### Other distributions: manual matching-source native build
 
-Exact named Ubuntu/Debian, Fedora, and openSUSE Leap/TW hosts use the automated
-local native route above; this manual route remains for Mint, RHEL, SLES,
-unknown-ID derivatives, and any other host outside that narrow matrix.
+For v0.6.3, use the [Ubuntu instructions](#required-openrazer) above for
+Debian-family packages. For other distributions, including Fedora and openSUSE,
+start with the same fix3 source.
 Obtain your distribution's OpenRazer source-package recipe and adapt **all**
 components to the same immutable source. Start with this concrete source and
 unprivileged staging route (not a root installation command):
@@ -731,11 +792,11 @@ unprivileged staging route (not a root installation command):
 ```bash
 git clone https://github.com/Rainexn0b/openrazer.git openrazer-naga-pinned
 cd openrazer-naga-pinned
-git checkout --detach 26b0eeb5ed70d638fa3528851adcd5e58369a7f5
+git checkout --detach 6af8abdce9fae433e53ac187615263b43a54e525
 git rev-parse HEAD   # must equal the SHA above
 stage="$PWD/package-stage"
 mkdir -p "$stage"
-make DESTDIR="$stage" PREFIX=/usr DKMS_VER=3.12.1.pr2904.fix2 setup_dkms udev_install appstream_install
+make DESTDIR="$stage" PREFIX=/usr DKMS_VER=3.12.1.pr2904.fix3 setup_dkms udev_install appstream_install
 make -C daemon DESTDIR="$stage" PREFIX=/usr install
 make -C pylib DESTDIR="$stage" PREFIX=/usr install
 ```

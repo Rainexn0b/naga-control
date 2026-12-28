@@ -67,8 +67,9 @@ and exactly three safe canonical basenames, all ending in `-any.pkg.tar.zst`.
 It is corruption detection, **not independent authentication**. Retain the
 archives' `.BUILDINFO` and source stamps when investigating provenance.
 
-CI installs Arch mainline and LTS headers and includes compile-only gates for
-both, choosing `LLVM=1` for a Clang-configured kernel. No modules are loaded.
+CI extracts the built driver archive and invokes its `dkms-make` wrapper
+against Arch mainline and LTS headers, including DKMS's extra `LLVM=1`
+argument on Clang kernels. No modules are loaded.
 Clang kernels need `clang`, `lld` and LLVM tools (`llvm-ar`, `llvm-nm`,
 `llvm-objcopy`, `llvm-objdump`, `llvm-readelf`, `llvm-strip`); `dkms-make` reports
 missing tools or headers explicitly. Those representative headers do not cover
@@ -80,8 +81,10 @@ compatibility remain release/operator gates.
 
 Metadata validation blocks both read-only artifact builds on an invalid push
 tag. Dispatches (including dispatches on a tag) build validation artifacts only.
-One publisher waits for both successful builds, validates exactly six assets
-(AppImage, its checksum, three packages, package checksum), then uploads to a
+One publisher waits for both successful builds. v0.6.1 and later v0.6.x
+releases publish only the AppImage and its checksum. The six-asset profile
+also includes the three packages and their checksum. The publisher validates
+the expected files, then uploads to a
 draft and verifies every remote byte before publication. Draft reruns discard
 all stale/partial assets. An identical public release is a verified no-op;
 divergent public releases are immutable and require a new tag, never `--clobber`.
@@ -100,7 +103,8 @@ review and new package/hardware acceptance.
 
 ## Installation and exact-pin hardware caveat
 
-Install only the coherent three-package set selected from the strictly
+For v0.6.3 use the [local build](../../docs/release-notes.md#required-openrazer).
+When using package archives, install only the coherent three-package set selected from the strictly
 validated sidecar, together in one visible privileged `pacman -U` transaction.
 The opt-in installer owns host compatibility and conflict checks; do not select
 arbitrary wildcard assets or mix versions. Never run the GUI/service as root.

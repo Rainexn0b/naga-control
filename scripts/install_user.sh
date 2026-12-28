@@ -90,8 +90,8 @@ while [ "$#" -gt 0 ]; do
       SERVICE_MANAGER_REQ="$2"; shift 2 ;;
     -h|--help)
       echo "usage: install_user.sh [--version <tag>] [--install-openrazer] [--restart-service] [--service-manager auto|systemd|session]"
-      echo "App-only by default; offers consented OpenRazer setup if absent on eligible Arch or named Ubuntu/Debian, Fedora, openSUSE Leap/Tumbleweed, existing/manual/unknown unchanged; env =1 opts in, =0 hard skips OpenRazer."
-      echo "--install-openrazer requests explicit first-install setup (reviewed reinstall/partial inventory only on Arch; existing, partial, manual, or unknown native backends need manual matching-cohort migration) and nonTTY handling."
+      echo "App-only by default. v0.6.3 offers interactive OpenRazer builds on eligible Arch/CachyOS hosts with user systemd. Other hosts require manual backend setup."
+      echo "--install-openrazer explicitly requests setup where supported. NAGA_CONTROL_INSTALL_OPENRAZER=1 opts in; =0 skips backend setup."
       echo "--restart-service consents to a graceful Naga-only stop/resume; quit the GUI and release controls first."
       echo "--service-manager auto prefers a usable user systemd manager, else session when a live session D-Bus is reachable; persisted mode wins auto; explicit mismatch is refused."
       exit 0 ;;
@@ -379,6 +379,20 @@ activation_session_owned() {
     fi
   done < "$file"
   [ "$name_val" = "org.nagacontrol.Service1" ] && [ -n "$exec_val" ] && [ "$has_systemd" -eq 0 ]
+}
+# Even a tray-hidden GUI may poll D-Bus and reactivate the mapping service.
+# Connecting to the GUI listener would show a window. Inspect it passively
+# and keep the service-state checks for races and other clients.
+ensure_gui_quit() {
+  local desktop_uid status
+  desktop_uid="$(id -u)" || die "could not verify desktop user for GUI check"
+  [[ "$desktop_uid" =~ ^[0-9]+$ ]] || die "invalid desktop UID for GUI check"
+  if grep -E "[[:space:]]@org[.]nagacontrol[.]NagaControl-gui-${desktop_uid}$" /proc/net/unix >/dev/null; then
+    die "Naga GUI is still running, possibly hidden in the tray; use the tray's Quit action (closing the window only hides it), then rerun the installer"
+  else
+    status=$?
+    [ "$status" -eq 1 ] || die "could not read GUI listener inventory from /proc/net/unix; installation canceled before further changes"
+  fi
 }
 # Installer-local OpenRazer auto-offer detection (read-only, no execution).
 # Parses os-release as data, never sources it. Unknown never means supported.
@@ -1027,6 +1041,7 @@ fi
 [ "$(id -u)" -ne 0 ] || die "run as your desktop user, not root"
 [ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] || die "only Linux x86_64 has this installer artifact"
 safe_path "$STATE_DIR"
+ensure_gui_quit
 for path in "$APPIMAGE_DST" "$STAMP" "$STATE_DIR/install.lock" "$SERVICE_MANAGER_FILE" "$SESSION_HELPER_DST"; do safe_file "$path"; done
 if [ "$SERVICE_MANAGER" = "systemd" ]; then
   for path in "${USER_FILES[@]}"; do safe_file "$HOME/$path"; done
@@ -1812,7 +1827,7 @@ cleanup() {
               || echo "RESTORATION FAILED: Naga could not be kept inactive after the prerequisite failure" >&2
           fi
           if ensure_stopped; then
-            echo "error: Naga remains stopped; OpenRazer step failed/was interrupted, possible partial package changes; inspect inventory before reboot/re-login" >&2
+            echo "error: Naga remains stopped at this check; possible partial package changes; later D-Bus/GUI activation is not blocked; inspect inventory before reboot/re-login" >&2
           else
             echo "error: Naga is not safely stopped; OpenRazer may have partial changes; stop it manually and inspect inventory before activation" >&2
           fi
@@ -1839,6 +1854,15 @@ cleanup() {
     fi
     if [ "${SERVICE_MANAGER:-}" = "session" ] && [ -n "${RECOVERY_DIR:-}" ] && [ -d "${RECOVERY_DIR:-}" ]; then
       echo "operator recovery snapshot retained: $RECOVERY_DIR" >&2
+    fi
+    if [ "$COMMITTED" -eq 0 ] && [ "$DEPENDENCIES_STARTED" -eq 1 ]; then
+      local final_state
+      final_state="$(active_state)" || final_state=unknown
+      if [ "$final_state" = inactive ]; then
+        echo "error: Naga remains stopped at final cleanup readback only; keep the GUI quit until prerequisites are verified" >&2
+      else
+        echo "RESTORATION FAILED: final Naga service state is ${final_state:-unknown}; quit the GUI, stop Naga manually and inspect inventory before activation" >&2
+      fi
     fi
     echo "error: installation not completed" >&2
   fi
@@ -2053,6 +2077,7 @@ if [ "$SERVICE_MANAGER" = "session" ]; then
   if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 0 ]; then
     publish_quarantine || die "could not preserve unverified previous image; session stopped and fenced; manual recovery required"
   fi
+  ensure_gui_quit
   ensure_stopped || die "session became active again; quit the GUI before replacing the image"
   for path in "${SESSION_HOME_FILES[@]}"; do
     safe_file "$HOME/$path"
@@ -2132,9 +2157,9 @@ elif local_profile_tag; then
   offer_parse_identity
   if ! local_profile_arch_eligible; then
     if [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
-      die "explicit local OpenRazer setup for $VERSION is supported only on exact Arch/archlinux/CachyOS identities with pacman; other hosts stay app-only; Naga unchanged"
+      die "explicit local OpenRazer setup for $VERSION is supported only on exact Arch/archlinux/CachyOS identities with pacman; other hosts stay app-only; Naga unchanged. Manual backend guide: https://github.com/$REPO/blob/$VERSION/docs/release-notes.md#required-openrazer"
     fi
-    LOCAL_REASON="this v0.6.1+ local-build profile supports only exact Arch/archlinux/CachyOS identities with pacman; explicit setup is refused on this host"
+    LOCAL_REASON="this v0.6.1+ local-build profile supports only exact Arch/archlinux/CachyOS identities with pacman; explicit setup is refused on this host. USB detection also requires a compatible OpenRazer driver, daemon and client. Manual backend guide: https://github.com/$REPO/blob/$VERSION/docs/release-notes.md#required-openrazer"
     local_app_only
   elif ! prepare_local_candidate; then
     if [ "$OPENRAZER_EXPLICIT" -eq 1 ]; then
@@ -2313,6 +2338,7 @@ else
     fi
   fi
 fi
+ensure_gui_quit
 state="$(active_state)" || die "could not query Naga service state"
 PREVIOUS_UNIT_STATE="$(systemctl --user show naga-control.service --property=UnitFileState --value 9>&-)" \
   || die "could not query Naga unit enable state"
@@ -2358,6 +2384,7 @@ if [ "$HAD_PREVIOUS_IMAGE" -eq 1 ] && [ "$OLD_VERIFIED" -eq 0 ]; then
   publish_quarantine || die "could not preserve unverified previous image; Naga stopped; manual recovery required"
 fi
 if [ "$INSTALL_OPENRAZER" -eq 1 ]; then
+  ensure_gui_quit
   ensure_stopped || die "Naga became active again; quit the GUI before the OpenRazer transaction"
   DEPENDENCIES_STARTED=1
   case "$OPENRAZER_HELPER_KIND" in
@@ -2390,6 +2417,7 @@ for path in "${USER_FILES[@]}"; do
 done
 safe_file "$APPIMAGE_DST"
 safe_file "$STAMP"
+ensure_gui_quit
 ensure_stopped || die "Naga became active again; quit the GUI before replacing the image"
 if [ -f "$APPIMAGE_DST" ] && { [ "$INSTALLED_TAG" != "$VERSION" ] || [ "$OLD_DIGEST" != "$NEW_DIGEST" ] || [ -n "${NAGA_CONTROL_FORCE_DOWNLOAD:-}" ] || [ "$OLD_VERIFIED" -eq 0 ]; }; then
   if [ "$OLD_VERIFIED" -eq 1 ]; then

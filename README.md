@@ -57,9 +57,9 @@ Download the installer to a file, then run it. Do not pipe it into bash:
 curl -fsSL https://raw.githubusercontent.com/Rainexn0b/naga-control/main/install.sh -o install.sh && bash install.sh
 ```
 
-This keeps the existing default: it installs the latest published stable
-release, not unreleased `main` source. Rerunning this command resolves the
-latest stable release again.
+This installs the latest published stable AppImage. Rerun it to update.
+Use this command to move from v0.6.2 to v0.6.3. The prerelease channel can
+select an older version.
 
 ### Opt-in: Latest published prerelease
 
@@ -89,28 +89,25 @@ Review the selected tag's
 [release notes](docs/release-notes.md) and [GitHub release](https://github.com/Rainexn0b/naga-control/releases)
 before installing.
 
-OpenRazer installation is separate and never silent. With the stable default,
-an entirely absent backend may trigger a consented first-install offer on
-eligible hosts; add `--install-openrazer` to explicitly request setup where
-supported. For the existing v0.6.x cohort, the matched automated backend route
-is Arch/CachyOS; other distributions are app-only unless you manually provision
-a matching backend. This is not a claim for future prereleases: check each
-release's notes for its backend requirements. See
-[required OpenRazer](docs/release-notes.md#required-openrazer).
+OpenRazer installation is separate and requires consent. In v0.6.3, eligible
+Arch/CachyOS desktops with user systemd can opt into a local backend build.
+Other hosts get an app-only install. If `lsusb` shows the mouse but Naga
+Control cannot detect it, check the driver, daemon and Python client. See
+[required OpenRazer and Ubuntu build instructions](docs/release-notes.md#required-openrazer).
 
 For reproducible installation, updates, and recovery, see the
 [installation guide](docs/installation.md) and [upgrades and
 recovery](docs/troubleshooting.md#installer-upgrades-and-rollback).
 
-Before upgrading, quit the GUI and release held controls; remapping pauses
+Before upgrading, select **Quit** in the tray and release held controls; remapping pauses
 briefly during a consented service stop. Never run the installer, GUI, or
 service as root. For a managed install leave `APPIMAGE_EXTRACT_AND_RUN`
 unset (or `0`).
 Non-systemd desktops use the same managed installer with
 `--service-manager session`; see [non-systemd sessions](docs/non-systemd.md).
 
-A successful install runs the service but establishes no physical-button
-checks by itself; finish with the snapshot and F13/F14/F17 checks in
+If activation was deferred, reboot and check OpenRazer first. Finish with
+the snapshot and F13/F14/F17 checks in
 [upgrades and recovery](docs/troubleshooting.md#installer-upgrades-and-rollback).
 
 ## Run

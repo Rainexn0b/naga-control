@@ -2,6 +2,17 @@
 
 Date: 2026-10-11. Standalone handoff for the laptop session.
 
+**Historical follow-up:** DKMS 3.4.3 appended `LLVM=1` for the Clang
+kernel. The original wrapper rejected the extra argument before compiling.
+A local fix2 revision 2 rebuild subsequently installed all four modules for
+both mainline and LTS. The kernel-specific logs recorded successful builds
+and the installed modules had matching vermagic. This did not verify module
+loading, fresh login permissions or physical input. A separate private-bus
+test confirmed that a GUI refresh can reactivate a stopped service; the
+original request sender was not established. See the current
+[troubleshooting guide](troubleshooting.md) before acting on the earlier
+inventory below.
+
 Read this with [AGENTS](../AGENTS.md) plus the five required docs before
 changing product code: [starter](naga-linux-control-agent-starter.md),
 [findings](integration-findings.md), [architecture](architecture.md),

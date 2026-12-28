@@ -2,15 +2,13 @@
 
 ## Installer prerequisites
 
-The new checkout installer is app-only by default with a consented first-install
-offer on eligible Arch/pacman and exact named Ubuntu/Debian/Fedora/openSUSE hosts.
-On those hosts with an entirely absent backend it prompts with the pinned cohort,
-sudo/package/group and reboot/re-login implications; declining, EOF, or no TTY stays
-app-only with hardware prerequisites reported as not ready. Existing, partial, manual,
-or unknown backends are never automatically replaced. Native routes are first-install
-only even when explicit. `NAGA_CONTROL_INSTALL_OPENRAZER` unset offers when entirely
-absent; `=1` is explicit opt-in; `=0` skips even with `--install-openrazer`; any
-other value is an error. It requires a **non-root
+v0.6.3 installs the app separately from OpenRazer. Only eligible Arch/CachyOS
+hosts with user systemd can opt into a local build during installation. For
+Ubuntu and other distributions see [manual backend setup](release-notes.md#required-openrazer).
+`NAGA_CONTROL_INSTALL_OPENRAZER=1` explicitly requests setup; `=0` skips it
+even with `--install-openrazer`. Leave it unset for normal interactive offers.
+
+The installer requires a **non-root
 Linux x86_64 desktop user**, writable HOME/`.local`/user integration trees, and
 no symlink file destinations or installation ancestors. Do not run the panel
 as root or fix this by broadening device permissions. The systemd backend
@@ -45,46 +43,30 @@ management; the installer never invokes apt/pacman for an ordinary app install:
   D-Bus activation and wrapper do not persist a caller shell's extraction
   environment. Do not use it to bypass managed-install FUSE checks.
 
-Optional Arch OpenRazer replacement also needs system `/usr/bin/python3` 3.9+
-for parsing, the package builder's matching Python minor, `bsdtar` (libarchive),
-`base-devel`, `dkms`, active-kernel headers/build Makefile/`.config`, and, for
-Clang kernels, `clang llvm lld` tools. These checks cover **only the running
-kernel**. Supply headers/toolchains for all other intended kernels yourself;
-Secure Boot signing and DKMS hook success remain operator responsibilities.
-See [exact prerequisites](release-notes.md#experimental-archpacman-installer).
-On eligible Arch/pacman pinned opt-in, missing `dkms` alone has a separate
-default-no terminal consent for interactive `sudo pacman -S --needed dkms`
-before helper `--preflight` and before any Naga stop (DKMS only, pacman's
-prompts remain, no `--noconfirm`, no base-devel/headers/clang or kernel
-upgrades). Present `dkms` needs no extra prompt; decline, EOF, non-TTY, pacman
-failure, or still-missing aborts before stop with Naga unchanged (possible
-partial package changes, no package rollback). Other headers/toolchain gates
-stay manual.
-Standalone default/`--check` remains read-only inventory without build gating.
-For a separate read-only install-environment check, use
-`bash scripts/install_openrazer.sh --preflight`. It checks the Python minimum,
-active-kernel metadata/tools and session connectivity without networking,
-lock/state writes, confirmation, group/package changes or unit configuration.
-It overrides install flags/`=1`; `=0` still hard-skips everything, and invalid
-environment values fail. It does not establish release archive/Python-minor
-compatibility or hardware readiness. Actual installation repeats these gates.
+## OpenRazer DKMS build failed despite pacman success
 
-Local native setup on exact named Ubuntu/Debian, Fedora, and openSUSE Leap/TW
-needs system Python >= 3.10 (Leap 15.6 default 3.6 is not ready and is never
-replaced automatically), plus the distro package manager and its normal build and
-runtime prerequisites; see [local native installer](release-notes.md#local-native-installer-ubuntudebian-fedora-opensuse).
-Mint, RHEL, SLES, and unknown-ID derivatives get no automated native install.
-For a separate read-only install-environment plan, use
-`bash scripts/install_openrazer_native.sh --family debian --preflight`; for
-inventory use `bash scripts/install_openrazer_native.sh --family debian --check`.
-`--preflight` is only an environment plan, not proof of replacement, and
-`--install` repeats first-only detection. Both stay read-only except `--install`,
-read no hardware, system daemon, or session owner, and `--yes` skips only the
-summary. Native package builds passed on exact Ubuntu 22.04.5, Fedora 44, and
-openSUSE TW 20261009 (see the native table in
-[local native installer](release-notes.md#local-native-installer-ubuntudebian-fedora-opensuse));
-live install, DKMS, service, desktop, and hardware passes are not claimed, and named
-Debian/Leap were not smoked.
+Check the running kernel, even if an LTS build succeeded. A successful
+package transaction can still leave a failed DKMS hook.
+
+```bash
+uname -r
+dkms status -m openrazer-driver -k "$(uname -r)" -a "$(uname -m)"
+modinfo -k "$(uname -r)" -F filename razermouse
+```
+
+Look for `installed` on the correct kernel and architecture. Check
+`/var/log/pacman.log` and save `/var/lib/dkms/openrazer-driver/<version>/build/make.log`
+promptly; another build may replace it. `Usage: dkms-make KERNEL_VERSION`
+following `LLVM=1` indicates an old wrapper (#10). The v0.6.3 recipe accepts
+this Clang argument. Updating the AppImage alone leaves old packages intact.
+An eligible matching managed backend may receive a repair offer; `fix2`
+requires a [manual upgrade](release-notes.md#required-openrazer).
+
+The Arch build needs system Python, Git, `base-devel`, `bsdtar`, DKMS,
+the [package build dependencies](../buildpython/openrazer_packages/README.md#build-and-validation)
+and headers matching the running kernel. Clang kernels also need `clang`,
+`llvm` and `lld`. Check other kernels separately. Successful compilation
+does not guarantee Secure Boot trust or module loading.
 
 ## Session mode
 
@@ -167,28 +149,25 @@ is recommended.
 
 ## Installer upgrades and rollback
 
-Before an upgrade, **quit the GUI and release held controls**. The new installer
-validates app bytes and all required app/rule/helper downloads first, runs the
-optional helper's read-only `--preflight` when opted in or when the Arch or named
-native absent offer is accepted, then asks
-before gracefully stopping an active **Naga-only** user service. Remapping stops
+Before an upgrade, **select Quit in the tray and release held controls**.
+Closing the window leaves the GUI polling D-Bus, which can reactivate the
+service. The installer checks `/proc/net/unix` for your GUI listener without
+connecting to it. If it is present or the inventory is unreadable, installation
+stops. Checks repeat before the package transaction and image replacement.
+
+The installer validates app bytes and any requested local build before
+asking to gracefully stop an active **Naga-only** user service. Remapping stops
 temporarily. Default refusal or non-TTY execution cancels without replacement;
 `--restart-service` is explicit consent, not consent to package conflict prompts.
 It never kills GUI/OpenRazer processes. A synchronous stop must finish with
 `ActiveState=inactive`; active/deactivating/failed remnants abort replacement.
 
-App-only success starts/enables Naga. Opt-in or an accepted absent offer checks
-the helper's install-environment
-prerequisites before stop consent, so blocking missing Python/session/manager or
-unsupported native flavor leaves the old running Naga and its files unchanged with
-no automatic app stop until opt-in. Planned missing matched headers/build tools are
-provisioned only after consented Naga stop. A helper lacking
-`--preflight` support fails closed with no legacy fallback; only explicit opt-in
-needs that helper. The actual package/helper install runs after consented Naga
-stop and verified app bytes, then enables **without starting**.
-Package/helper failure can leave partial package changes: Naga remains stopped,
-with no automatic restart of the previous app against that state. Inspect the
-cohort and arrange reboot/re-login/runtime verification before activation.
+Package changes defer activation. A failed transaction can leave partial
+changes; the installer avoids restarting the previous app and checks service
+state again after cleanup. `RESTORATION FAILED` requires manual inspection.
+An inactive result is a snapshot: other D-Bus clients can activate Naga
+after cleanup. Keep the GUI closed, check installed packages and DKMS, then
+reboot and verify the driver and daemon before activation.
 A failed udev reload is explicitly **staged**, not ready: ask your administrator
 to reload rules, then replug only the target mouse. No broad trigger is run.
 
@@ -346,31 +325,16 @@ without the optional snapshot `error_code` retain their existing error display.
    Check host imports separately:
    `/usr/bin/python3 -I -B -c 'import openrazer.client; import openrazer_daemon'`.
    Inventory/minor checks always use this system interpreter, not an activated
-   virtualenv or PATH alias. Explicit opt-in reinstalls all three selected
-   archives even at the same version; pacman's own prompts are not skipped.
+   virtualenv or PATH alias.
    Missing imports, a sleeping mouse, permissions, an old loaded module, or an
    unavailable daemon can all prevent runtime discovery; no PID grep/version
    string proves support. Inspect `systemctl --user status
    openrazer-daemon.service` and its user journal. Do not blindly restart a new
    daemon against a module left loaded from an older package cohort.
-3. Ordinary app installation never repairs/replaces an existing OpenRazer backend.
-   On eligible Arch/pacman and exact named Ubuntu/Debian/Fedora/openSUSE hosts
-   with an entirely absent backend it offers consented first-install setup;
-   declining or ineligible hosts stay app-only with hardware prerequisites
-   reported as not ready. Native routes stay first-install only even when explicit.
-   Experimental Arch/pacman users can explicitly permit replacement with
-   `bash scripts/install_openrazer.sh --version <release-tag> --install` or the
-   app installer's `--install-openrazer`. Named Deb/RPM/Fedora/openSUSE hosts use
-   `bash scripts/install_openrazer_native.sh --family fedora --check` for inventory
-   and the same helper with `--preflight` or `--install` from a checkout; if no
-   backend is present, retry the compact normal command or add `--install-openrazer`,
-   and with `=0` the result stays app-only. See
-   [prerequisites and rollback](release-notes.md#required-openrazer) and
-   [local native installer](release-notes.md#local-native-installer-ubuntudebian-fedora-opensuse) first.
-   Package/Python validation and user-unit failures are non-success; after a
-   post-transaction failure, inspect inventory before activation. Group consent
-   is separate; reboot/re-login and runtime verification remain required. Other
-   hosts need matching-source native packages, not pacman or native-helper commands.
+3. Use the [backend guide](release-notes.md#required-openrazer) for your
+   distribution. Only the eligible Arch/CachyOS local build offers automated
+   package setup in v0.6.3. Ubuntu users need matching native packages.
+   Rerunning the app-only install will leave the backend unchanged.
 4. Driver mode regression: clicks working without special-button mappings can
    indicate mode `0:0`, but this is not proof of its cause. Capture the app
    snapshot/journal before recovery. With compatible activated OpenRazer and no

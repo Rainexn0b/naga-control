@@ -116,6 +116,23 @@ preflight() {
     || die "session D-Bus unavailable; log into a desktop session with dbus-user-session/dbus before opting in"
   log "Build preflight covers only active kernel $kernel; install headers/toolchains for every other intended kernel. DKMS hooks can still fail."
 }
+verify_dkms_install() {
+  local kernel arch version output expected
+  kernel="$(uname -r)"
+  arch="$(uname -m)"
+  version="${PACKAGE_VERSION%-*}"
+  expected="openrazer-driver/$version, $kernel, $arch: installed"
+  log "Checking DKMS installation for running kernel $kernel (read-only; no module loading)"
+  if ! output="$(LC_ALL=C dkms status -m openrazer-driver -v "$version" -k "$kernel" -a "$arch" 9>&-)"; then
+    die "DKMS status query failed; packages may be installed but driver readiness is unknown; inspect dkms status and /var/lib/dkms/openrazer-driver/$version/build/make.log before activation"
+  fi
+  if [ "$output" != "$expected" ]; then
+    log "DKMS reported: ${output:-no matching module}"
+    log "Inspect /var/log/pacman.log and /var/lib/dkms/openrazer-driver/$version/build/make.log (a later kernel build may overwrite the failure log)."
+    die "OpenRazer DKMS module is not confirmed installed for running kernel $kernel; pacman can succeed despite a failed DKMS hook; packages retained, no rollback or activation; repair the build before starting Naga"
+  fi
+  log "DKMS module installed for $kernel; module loading, Secure Boot trust and hardware readiness remain unverified"
+}
 if [ "$PREFLIGHT" -eq 1 ]; then
   preflight
   log "Read-only install preflight passed; no network, lock/state writes, prompts, package changes or unit configuration. Release hashes/builder Python bounds and runtime readiness remain unverified."
@@ -325,6 +342,7 @@ validate archives || die "invalid package metadata or host Python; no packages i
 archives=()
 for name in "${names[@]}"; do archives+=("$tmp/$name"); done
 sudo pacman -U "${archives[@]}" 9>&- || die "pacman transaction failed; inspect installed cohort before activation"
+verify_dkms_install
 
 INSTALL_USER="$(id -un)"
 case " $(id -nG) " in
