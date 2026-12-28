@@ -10,6 +10,7 @@ import pytest
 from candidate_client_bus_fakes import candidate_address as candidate_address
 from test_service_cli import RunningStopEvent, Service
 
+from naga_control.gui.models import parse_snapshot
 from naga_control.ipc.client import IntrospectableBus, connect_service_client
 from naga_control.ipc.server import SessionBus
 from naga_control.service.bluetooth_hint import BluetoothHint
@@ -58,12 +59,14 @@ async def test_bluetooth_hint_round_trip_and_usb_precedence(candidate_address: s
             await client.connect()
             typed = await connect_service_client(client)
             assert probes == []
-            assert json.loads(await typed.snapshot_document()) == {
-                **service.state,
-                "bluetooth_candidate": True,
-            }
+            absent = await typed.snapshot_document()
+            assert json.loads(absent) == {**service.state, "bluetooth_candidate": True}
+            view = parse_snapshot(absent)
+            assert view.bluetooth_candidate and view.transport is None and not view.mode_ready
             service.state.update(status="available", transport="wired", generation=2)
-            assert json.loads(await typed.snapshot_document()) == service.state
+            wired = await typed.snapshot_document()
+            assert json.loads(wired) == service.state
+            assert not parse_snapshot(wired).bluetooth_candidate
             assert probes == [1]
     finally:
         stopped.set()
