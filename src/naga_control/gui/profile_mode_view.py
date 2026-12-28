@@ -102,6 +102,24 @@ def device_mode_view(model: ServiceModel) -> DeviceModeView:
     return DeviceModeView(requested_text, observed_text, _remapping_status(snapshot, online), error)
 
 
+def openrazer_notice(snapshot: ServiceSnapshotView) -> str | None:
+    """Identify actionable setup failures before the downstream mode error."""
+    if snapshot.status == "available":
+        return None
+    if snapshot.error_code == "openrazer_not_installed":
+        return "OpenRazer not installed"
+    if snapshot.error_code == "prerequisite_unavailable":
+        return "OpenRazer client needs repair"
+    # Unsupported physical IDs also use this code, but have no validated transport.
+    if (
+        snapshot.status == "unsupported"
+        and snapshot.error_code == "matching_device_not_found"
+        and snapshot.transport in {"wired", "hyperspeed"}
+    ):
+        return "USB detected, no OpenRazer match"
+    return None
+
+
 def _remapping_status(snapshot: ServiceSnapshotView | None, online: bool) -> str:
     if not online:
         return "Unknown (service offline)"
@@ -109,11 +127,8 @@ def _remapping_status(snapshot: ServiceSnapshotView | None, online: bool) -> str
         return "Unknown (no mode status)"
     if snapshot.calibrating:
         return "Off (calibration passthrough)"
-    if snapshot.status != "available":
-        if snapshot.error_code == "openrazer_not_installed":
-            return "Not ready (OpenRazer not installed)"
-        if snapshot.error_code == "prerequisite_unavailable":
-            return "Not ready (OpenRazer client needs repair)"
+    if notice := openrazer_notice(snapshot):
+        return f"Not ready ({notice})"
     if snapshot.mode_error:
         return "Not ready (mode error)"
     if snapshot.status != "available":

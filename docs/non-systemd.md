@@ -1,10 +1,9 @@
 # Non-systemd desktop sessions
 
-Candidate v0.5.2 source feature only, pending portable artifact and attended
-validation. No live Devuan install or hardware certification is claimed. It
-needs a matching new build/release; older published AppImages (for example
-v0.5.1) lack the session integration and lifecycle API. A new installer must
-fail clearly against an old binary rather than pretend the feature is present.
+Experimental session support is included in the v0.6.2 prerelease.
+Attended Devuan and hardware validation are still pending. Use the managed
+installer and AppImage from the same supporting release. v0.5.1 lacks
+the session integration and lifecycle API.
 
 See [installation](installation.md#service-manager-selection),
 [architecture](architecture.md),
@@ -29,6 +28,19 @@ The managed shell installer owns one flag:
   manual-migration message.
 - Existing systemd stop/restart behavior, `KillMode=mixed` handling,
   and rollback handling are unchanged.
+
+For a fresh Devuan/SysVinit install where a `systemctl` shim rejects
+`--value`, pass `--service-manager session` to the managed installer.
+This skips `systemctl` and `busctl` entirely. For example, from the
+v0.6.2 prerelease checkout:
+
+```bash
+./install.sh --version v0.6.2 --service-manager session
+```
+
+For another supporting release, use its checkout and tag together. Look
+for `service manager: session` in the output, then check the
+[installed helper](#owned-files-and-controls).
 
 The core service CLI is already init-independent and has NO new
 `--service-manager` flag. The flag is installer/integration only.
@@ -214,6 +226,5 @@ attended check, once a matching build and backend exist, covers:
 6. Safe upgrade and removal work.
 7. Reboot/relogin behavior is checked.
 
-Record results in hardware validation when actually observed. Until attended
-validation and artifact checks complete, this feature stays candidate-only,
-unreleased and uncertified; publication remains pending the final gate.
+Record results in hardware validation when actually observed. Passing fake
+tests does not certify a desktop session, seat permissions or hardware.

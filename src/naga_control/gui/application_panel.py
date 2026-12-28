@@ -43,7 +43,7 @@ def _default_confirm(parent: QWidget) -> bool:
     answer = QMessageBox.question(
         parent if parent.isVisible() else None,
         "Restart background service",
-        "Restart naga-control.service only? Mappings pause briefly and held "
+        "Restart the Naga Control background service? Mappings pause briefly and held "
         "outputs are released. OpenRazer is not restarted.",
         QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
         QMessageBox.StandardButton.No,
@@ -90,7 +90,7 @@ class ApplicationPanel(QWidget):
         self.autostart_error.setWordWrap(True)
         self.restart_button = QPushButton("Restart background service")
         self.restart_button.setToolTip(
-            "Restarts naga-control.service only. OpenRazer is not restarted. "
+            "Restarts the Naga Control background service. OpenRazer is not restarted. "
             "Mappings pause briefly and held outputs are released."
         )
         self.restart_status = QLabel("")

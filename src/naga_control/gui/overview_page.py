@@ -4,13 +4,24 @@ from PySide6.QtCore import Qt, QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QFormLayout, QGroupBox, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from naga_control.gui.models import ServiceModel
+from naga_control.gui.models import ServiceModel, ServiceSnapshotView
 from naga_control.gui.presenter import GuiPresenter
-from naga_control.gui.profile_mode_view import DEVICE_MODE_HELP, device_mode_view
+from naga_control.gui.profile_mode_view import DEVICE_MODE_HELP, device_mode_view, openrazer_notice
 from naga_control.gui.worker import Runner
 
 _OPENRAZER_GUIDE = (
     "https://github.com/Rainexn0b/naga-control/blob/main/docs/release-notes.md#required-openrazer"
+)
+_DISCOVERY_GUIDE = (
+    "https://github.com/Rainexn0b/naga-control/blob/main/docs/troubleshooting.md"
+    "#usb-detected-but-no-openrazer-match"
+)
+_SETUP_HELP = (
+    "The mouse is detected, but hardware settings and software remapping need "
+    "OpenRazer. The AppImage installs Naga Control only. Use the project's "
+    "compatible OpenRazer build with Naga V3 Pro support; ordinary upstream "
+    "packages are not a substitute. Follow the guide for your distribution "
+    "and reboot or re-login after installation. No packages are installed automatically."
 )
 
 
@@ -58,19 +69,14 @@ class OverviewPage(QWidget):
 
         self.openrazer_setup = QGroupBox("OpenRazer setup required")
         setup_layout = QVBoxLayout(self.openrazer_setup)
-        self.openrazer_help_label = QLabel(
-            "The mouse is detected, but hardware settings and software remapping need "
-            "OpenRazer. The AppImage installs Naga Control only. Use the project's "
-            "compatible OpenRazer build with Naga V3 Pro support; ordinary upstream "
-            "packages are not a substitute. Follow the guide for your distribution "
-            "and reboot or re-login after installation. No packages are installed automatically."
-        )
+        self.openrazer_help_label = QLabel()
         self.openrazer_help_label.setWordWrap(True)
         setup_layout.addWidget(self.openrazer_help_label)
-        self.openrazer_guide_button = QPushButton("Open OpenRazer installation guide")
+        self.openrazer_guide_button = QPushButton()
         setup_layout.addWidget(self.openrazer_guide_button)
+        self._guide_url = _OPENRAZER_GUIDE
         self.openrazer_guide_button.clicked.connect(
-            lambda: QDesktopServices.openUrl(QUrl(_OPENRAZER_GUIDE))
+            lambda: QDesktopServices.openUrl(QUrl(self._guide_url))
         )
 
         form = QFormLayout()
@@ -133,6 +139,30 @@ class OverviewPage(QWidget):
         call = self.presenter.end_calibration if active else self.presenter.begin_calibration
         self._run(call)
 
+    def _show_openrazer_notice(self, snapshot: ServiceSnapshotView | None) -> None:
+        notice = openrazer_notice(snapshot) if snapshot else None
+        if not notice or not snapshot:
+            self.openrazer_setup.hide()
+            return
+        self.openrazer_setup.setTitle(notice)
+        if snapshot.error_code == "matching_device_not_found":
+            first_step = (
+                "Wake the mouse and keep only the HyperSpeed receiver connected."
+                if snapshot.transport == "hyperspeed"
+                else "Keep only the USB cable connected."
+            )
+            self.openrazer_help_label.setText(
+                f"{first_step} If the problem persists, check the OpenRazer driver for the "
+                "running kernel, the user daemon and device permissions."
+            )
+            self.openrazer_guide_button.setText("Troubleshoot OpenRazer detection")
+            self._guide_url = _DISCOVERY_GUIDE
+        else:
+            self.openrazer_help_label.setText(_SETUP_HELP)
+            self.openrazer_guide_button.setText("Open OpenRazer installation guide")
+            self._guide_url = _OPENRAZER_GUIDE
+        self.openrazer_setup.show()
+
     def _update_from_model(self) -> None:
         connection = self.model.connection
         self.connection_label.setText(
@@ -144,19 +174,7 @@ class OverviewPage(QWidget):
         self.requested_mode_label.setText(mode.requested)
         self.mode_label.setText(mode.observed)
         self.mode_error_label.setText(mode.error or "none")
-        setup_required = bool(
-            connection.reachable
-            and snapshot
-            and snapshot.status != "available"
-            and snapshot.error_code in {"openrazer_not_installed", "prerequisite_unavailable"}
-        )
-        self.openrazer_setup.setVisible(setup_required)
-        if setup_required:
-            self.openrazer_setup.setTitle(
-                "OpenRazer not installed"
-                if snapshot and snapshot.error_code == "openrazer_not_installed"
-                else "OpenRazer client needs repair"
-            )
+        self._show_openrazer_notice(snapshot if connection.reachable else None)
         self.calibrate_button.setEnabled(not (snapshot and snapshot.desired_mode == "firmware"))
         self.transport_label.setText(
             snapshot.transport if snapshot and snapshot.transport else "none"

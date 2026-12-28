@@ -123,3 +123,78 @@ def test_guide_button_only_opens_documentation(
         )
     )
     assert not client.applied
+
+
+@pytest.mark.parametrize("transport", ["hyperspeed", "wired"])
+def test_usb_match_failure_explains_mode_error_and_links_only_to_diagnostics(
+    qapp: QApplication, monkeypatch: pytest.MonkeyPatch, transport: str
+) -> None:
+    opener = Mock(return_value=True)
+    monkeypatch.setattr(QDesktopServices, "openUrl", opener)
+    presenter, model, client = make_presenter("")
+    page = OverviewPage(presenter, model, sync_run)
+    page.show()
+    model.apply_snapshot(
+        ServiceSnapshotView(
+            "unsupported",
+            2,
+            transport,
+            "OpenRazer listed no matching device.",
+            mode_error="device mode unavailable: hardware is not available",
+            error_code="matching_device_not_found",
+        )
+    )
+    qapp.processEvents()
+    assert page.openrazer_setup.isVisible() and page.diagnostics_widget.isHidden()
+    assert page.openrazer_setup.title() == "USB detected, no OpenRazer match"
+    assert page.status_label.text() == "Not ready (USB detected, no OpenRazer match)"
+    assert page.transport_label.text() == transport
+    help_text = page.openrazer_help_label.text()
+    assert "running kernel" in help_text and "user daemon" in help_text
+    assert ("Wake the mouse" in help_text) == (transport == "hyperspeed")
+    assert "not installed" not in help_text
+    opener.assert_not_called()
+    page.openrazer_guide_button.click()
+    opener.assert_called_once_with(
+        QUrl(
+            "https://github.com/Rainexn0b/naga-control/blob/main/docs/troubleshooting.md"
+            "#usb-detected-but-no-openrazer-match"
+        )
+    )
+    assert not client.applied
+
+    model.mark_unreachable("offline")
+    qapp.processEvents()
+    assert page.openrazer_setup.isHidden()
+    model.apply_snapshot(
+        ServiceSnapshotView(
+            "unavailable", 3, transport, "missing", error_code="openrazer_not_installed"
+        )
+    )
+    qapp.processEvents()
+    assert "AppImage" in page.openrazer_help_label.text()
+    page.openrazer_guide_button.click()
+    assert opener.call_args.args[0].toString().endswith("release-notes.md#required-openrazer")
+    model.apply_snapshot(ServiceSnapshotView("available", 4, transport, None))
+    qapp.processEvents()
+    assert page.openrazer_setup.isHidden()
+    page.close()
+
+
+def test_unverified_physical_id_does_not_claim_usb_detection(qapp: QApplication) -> None:
+    presenter, model, _client = make_presenter("")
+    model.apply_snapshot(
+        ServiceSnapshotView(
+            "unsupported",
+            1,
+            None,
+            "Unsupported physical device.",
+            error_code="matching_device_not_found",
+        )
+    )
+    page = OverviewPage(presenter, model, sync_run)
+    page.show()
+    qapp.processEvents()
+    assert page.openrazer_setup.isHidden()
+    assert "USB detected" not in page.status_label.text()
+    page.close()
