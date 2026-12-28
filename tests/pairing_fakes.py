@@ -9,6 +9,7 @@ from naga_control.domain.dock_pairing import PairingAction, PairingState
 class PairingFake:
     def __init__(self) -> None:
         self.state = PairingState(17, 0, "uninitialized")
+        self.candidates: tuple[int, ...] = (0xE8,)
         self.calls: list[tuple[str, bool]] = []
         self.block: str | None = None
         self.entered, self.release = asyncio.Event(), asyncio.Event()
@@ -41,13 +42,16 @@ class PairingFake:
             return self.state
         self.state = {
             "refresh": PairingState(17, expected.operation + 1, "idle"),
-            "scan": PairingState(17, expected.operation + 1, "results", candidates=(0xE8,)),
+            "scan": PairingState(17, expected.operation + 1, "results", candidates=self.candidates),
             "pair": PairingState(
                 17, expected.operation + 1, "verified", identity_generation=31, serial="NAGATEST"
             ),
             "reconcile": PairingState(17, expected.operation + 1, "idle"),
         }[action]
         return self.state
+
+    def fence_pending(self) -> None:
+        pass  # This fake has no dispatch queue.
 
     async def cancel(self, expected: PairingState, *, pending: bool) -> PairingState:
         self.calls.append(("cancel", pending))

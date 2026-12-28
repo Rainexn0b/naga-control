@@ -37,6 +37,29 @@ def test_cli_requires_all_explicit_arguments_before_constructing_qt(missing: str
     assert raised.value.code == 2
 
 
+@pytest.mark.parametrize(
+    "flags",
+    [("--cand", "--pairing"), ("--candidate", "--pair"), ("--candidate", "--pairing", "PRIVATE")],
+)
+def test_cli_rejects_partial_optins_and_redacts_bad_arguments(
+    flags: tuple[str, ...], capsys: pytest.CaptureFixture[str], candidate_process: None
+) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(
+            [
+                *flags,
+                "--address",
+                "unix:path=/wrong",
+                "--producer-owner",
+                ":1.7",
+                "--dock-serial",
+                "PRIVATEDOCK",
+            ]
+        )
+    assert raised.value.code == 2
+    assert "PRIVATE" not in capsys.readouterr().err
+
+
 @pytest.mark.parametrize("candidate,pairing", [(False, True), (True, False), (1, True), (True, 1)])
 def test_boolean_optins_cannot_be_coerced(candidate: bool, pairing: bool) -> None:
     with pytest.raises(CandidateStartupError):

@@ -172,11 +172,17 @@ class OpenRazerPairing:
         acknowledged: bool = False,
     ) -> PairingState:
         self._current()
-        if self._active is not None and not self._active.done():
+        if any(task is not None and not task.done() for task in (self._active, self._cancelling)):
             raise PairingError("Busy")
-        if self._snapshot is None or (expected.generation, expected.operation) != (
-            self._snapshot.generation,
-            self._snapshot.operation,
+        snapshot = self._snapshot
+        if snapshot is None or expected.generation != snapshot.generation:
+            raise PairingError("StaleRegistration")
+        # A successful RPC can advance the adapter before a cached settle read fails.
+        # Only explicit recovery may bridge that single unreported operation.
+        if expected.operation != snapshot.operation and not (
+            expected.phase == "uncertain"
+            and action in {"status", "reconcile"}
+            and snapshot.operation == expected.operation + 1
         ):
             raise PairingError("StaleRegistration")
         if action not in {"status", "refresh", "scan", "pair", "reconcile"}:
@@ -185,22 +191,33 @@ class OpenRazerPairing:
             raise PairingError("InvalidArgument")
         if action != "status" and expected.operation >= MAX_PAIRING_TOKEN - 1:
             raise PairingError("Unavailable")
-        self._active = asyncio.create_task(self._request(action, expected))
+        self._active = asyncio.create_task(self._request(action, expected, self._cancel_epoch))
         self._active.add_done_callback(_observe)
         return await join_candidate_task(self._active)
 
-    async def _request(self, action: PairingAction, expected: PairingState) -> PairingState:
-        epoch = self._cancel_epoch
+    def _check_epoch(self, epoch: int) -> None:
+        if epoch != self._cancel_epoch:
+            raise PairingError("Uncertain")
+
+    async def _request(
+        self, action: PairingAction, expected: PairingState, epoch: int
+    ) -> PairingState:
+        self._check_epoch(epoch)
         if action == "status":
-            return await self._state()
+            state = await self._state()
+            self._check_epoch(epoch)
+            return state
         if action == "reconcile":
             current = (
                 await self._state()
             )  # Explicit reconciliation only, never error recovery polling.
+            self._check_epoch(epoch)
             if current.operation not in {expected.operation, expected.operation + 1}:
                 raise PairingError("StaleRegistration")
             if current.busy:
                 raise PairingError("Busy")
+            if current.operation >= MAX_PAIRING_TOKEN - 1:
+                raise PairingError("Unavailable")
             expected = current
         method, signature, tail = {
             "refresh": ("refreshPairing", "tt", []),
@@ -211,8 +228,7 @@ class OpenRazerPairing:
         raw = await self._rpc(
             method, signature, [expected.generation, expected.operation, *tail], "a{sv}"
         )
-        if epoch != self._cancel_epoch:
-            raise PairingError("Uncertain")
+        self._check_epoch(epoch)
         state = self._accept(raw, expected.operation + 1)
         # Successful commitment can precede backend callback drain. This bounded
         # cached-only settle is never entered after an error/timeout/cancellation.
@@ -220,19 +236,22 @@ class OpenRazerPairing:
             if not state.busy:
                 return state
             await asyncio.sleep(0.05)
-            if epoch != self._cancel_epoch:
-                raise PairingError("Uncertain")
+            self._check_epoch(epoch)
             current = await self._state()
+            self._check_epoch(epoch)
             if replace(current, busy=state.busy) != state:
                 raise PairingError("Uncertain")
             state = current
         raise PairingError("Uncertain")
 
+    def fence_pending(self) -> None:
+        self._cancel_epoch += 1
+
     async def cancel(self, expected: PairingState, *, pending: bool) -> PairingState:
         self._current()
         if self._cancelling is not None and not self._cancelling.done():
             raise PairingError("Busy")
-        self._cancel_epoch += 1
+        self.fence_pending()
         self._cancelling = asyncio.create_task(self._cancel(expected, pending))
         self._cancelling.add_done_callback(_observe)
         return await join_candidate_task(self._cancelling)

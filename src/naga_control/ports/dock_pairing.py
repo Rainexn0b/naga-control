@@ -12,6 +12,10 @@ class PairingPort(Protocol):
         self, action: PairingAction, expected: PairingState, *, acknowledged: bool = False
     ) -> PairingState: ...
 
+    def fence_pending(self) -> None:
+        """Immediately prevent queued dispatch without recalling entered requests."""
+        ...
+
     async def cancel(self, expected: PairingState, *, pending: bool) -> PairingState: ...
 
     def retire(self) -> None:

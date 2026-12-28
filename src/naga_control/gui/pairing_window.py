@@ -188,10 +188,12 @@ class PairingWindow(QWidget):
             and state.phase == "idle"
             and self.interruption.isChecked()
         )
+        eligible = backend_idle and view.pair_ready
+        self.candidates.setEnabled(eligible)
+        self.isolation.setEnabled(eligible)
         self.pair_button.setEnabled(
             bool(
-                backend_idle
-                and view.pair_ready
+                eligible
                 and self.candidates.currentIndex() >= 0
                 and self.candidates.currentData() == 0xE8
                 and self.isolation.isChecked()

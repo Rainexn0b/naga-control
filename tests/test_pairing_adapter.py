@@ -4,10 +4,17 @@ from dataclasses import replace
 import pytest
 from candidate_lifecycle_fakes import owner_change
 from dbus_next.constants import MessageFlag
+from dbus_next.message import Message
 from pairing_bus_fakes import PARENT, PairingBus
 
 from naga_control.adapters.openrazer.pairing import OpenRazerPairing
-from naga_control.domain.dock_pairing import PairingError, PairingState, PairingTarget
+from naga_control.application.pairing import PairingController, PairingModel
+from naga_control.domain.dock_pairing import (
+    MAX_PAIRING_TOKEN,
+    PairingError,
+    PairingState,
+    PairingTarget,
+)
 
 
 def adapter(bus: PairingBus, changes: list[str] | None = None) -> OpenRazerPairing:
@@ -173,3 +180,116 @@ async def test_unknown_or_incomplete_capability_never_dispatches_readiness_or_sc
         ]
     finally:
         await port.close()
+
+
+async def test_cancel_fences_an_admitted_pair_before_its_first_rpc() -> None:
+    bus = PairingBus()
+    port = adapter(bus)
+    try:
+        state = await results(port)
+        pending = asyncio.create_task(port.request("pair", state, acknowledged=True))
+        await asyncio.sleep(0)  # request admitted, adapter's owned task still queued
+        await port.cancel(state, pending=True)
+        with pytest.raises(PairingError, match="Uncertain"):
+            await pending
+        assert "pairNearby" not in [call.member for call in bus.native_calls]
+    finally:
+        await port.close()
+
+
+async def test_controller_cancel_fences_pair_before_scheduling_its_cancel_task() -> None:
+    bus = PairingBus()
+    controller = PairingController(PairingModel(), adapter(bus))
+    model = controller.model
+    try:
+        await controller.connect()
+        await controller.request(model.view.token, "refresh")
+        await controller.request(model.view.token, "scan", acknowledged=True)
+        pending = asyncio.create_task(
+            controller.request(model.view.token, "pair", acknowledged=True, selected=True)
+        )
+        await asyncio.sleep(0)  # Controller admitted the request.
+        await asyncio.sleep(0)  # Adapter queued its task, no pair RPC yet.
+        assert model.view.working and bus.native_calls[-1].member == "scanNearby"
+        await controller.cancel()
+        await pending
+        assert model.view.state is not None and model.view.state.phase == "uncertain"
+        assert not model.view.pair_ready
+        assert "pairNearby" not in [call.member for call in bus.native_calls]
+    finally:
+        await controller.close()
+
+
+async def test_recovery_does_not_authorize_stale_mutations_or_other_generations() -> None:
+    bus = PairingBus()
+    port = adapter(bus)
+    try:
+        state = await results(port)
+        await port.request("pair", state, acknowledged=True)
+        before = len(bus.native_calls)
+        for old in (
+            state,
+            replace(state.uncertain(), generation=18),
+            replace(state.uncertain(), operation=0),
+        ):
+            with pytest.raises(PairingError, match="StaleRegistration"):
+                await port.request("reconcile", old)
+        with pytest.raises(PairingError, match="StaleRegistration"):
+            await port.request("pair", state.uncertain(), acknowledged=True)
+        assert len(bus.native_calls) == before
+    finally:
+        await port.close()
+
+
+async def test_reconciliation_rechecks_operation_limit_after_cached_read() -> None:
+    bus = PairingBus()
+    bus.state = PairingState(17, MAX_PAIRING_TOKEN - 2, "uncertain")
+    port = adapter(bus)
+    try:
+        state = await port.connect()
+        bus.state = replace(state, operation=MAX_PAIRING_TOKEN - 1)
+        with pytest.raises(PairingError, match="Unavailable"):
+            await port.request("reconcile", state)
+        assert bus.native_calls[-1].member == "getPairingState"
+    finally:
+        await port.close()
+
+
+@pytest.mark.parametrize("check_status", [False, True])
+async def test_failed_cached_settle_allows_explicit_reconciliation_without_replaying_pair(
+    check_status: bool,
+) -> None:
+    class FailedSettleBus(PairingBus):
+        async def call(self, message: Message) -> Message:
+            reply = await super().call(message)
+            if message.member == "pairNearby":
+                self.native_error = "Unavailable"
+            return reply
+
+    bus = FailedSettleBus()
+    controller = PairingController(PairingModel(), adapter(bus))
+    model = controller.model
+    try:
+        await controller.connect()
+        await controller.request(model.view.token, "refresh")
+        await controller.request(model.view.token, "scan", acknowledged=True)
+        bus.busy_reads = 1
+        await controller.request(model.view.token, "pair", acknowledged=True, selected=True)
+        assert model.view.state is not None and model.view.state.phase == "uncertain"
+        assert not model.view.pair_ready
+        assert [call.member for call in bus.native_calls][-2:] == ["pairNearby", "getPairingState"]
+        bus.native_error = None
+        if check_status:
+            await controller.request(model.view.token, "status")
+            assert model.view.token.operation == 3
+            assert model.view.state.phase == "uncertain" and not model.view.state.serial
+        await controller.request(model.view.token, "reconcile")
+        assert model.view.state.phase == "idle"
+        assert [call.member for call in bus.native_calls if call.signature] == [
+            "refreshPairing",
+            "scanNearby",
+            "pairNearby",
+            "reconcilePairing",
+        ]
+    finally:
+        await controller.close()

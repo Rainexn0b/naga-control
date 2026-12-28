@@ -4,7 +4,7 @@ import argparse
 import logging
 import signal
 from collections.abc import Callable, Sequence
-from typing import cast
+from typing import Never, cast
 
 from PySide6.QtCore import QObject, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import QApplication
@@ -137,8 +137,14 @@ class PairingGuiRunner:
             logging.getLogger(__name__).error(str(self.error))
 
 
+class _PairingParser(argparse.ArgumentParser):
+    def error(self, message: str) -> Never:
+        # argparse can echo a serial or private address from a malformed invocation.
+        super().error("Invalid pairing arguments. Supply all five explicit options.")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = _PairingParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("--candidate", action="store_true", required=True)
     parser.add_argument("--pairing", action="store_true", required=True)
     parser.add_argument("--address", required=True)

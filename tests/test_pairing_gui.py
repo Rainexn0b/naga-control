@@ -116,6 +116,30 @@ def test_pending_pair_cancel_keeps_qt_responsive_and_late_verified_is_not_succes
         close(qapp, owner)
 
 
+@pytest.mark.parametrize("candidates", [(), (0xAB,), (0xE8, 0xE8), (0xAB, 0xE8)])
+def test_ineligible_scan_never_invites_selection_or_isolation_confirmation(
+    qapp: QApplication, candidate_process: None, candidates: tuple[int, ...]
+) -> None:
+    owner, made = embedding()
+    try:
+        connected(qapp, owner)
+        window = owner.window
+        made[0].port.candidates = candidates
+        window.refresh_button.click()
+        until(qapp, lambda: window.status.text().startswith("idle"))
+        window.interruption.setChecked(True)
+        until(qapp, window.scan_button.isEnabled)
+        window.scan_button.click()
+        until(qapp, lambda: window.status.text().startswith("results"))
+        until(qapp, window.refresh_button.isEnabled)
+        assert not window.candidates.isEnabled() and window.candidates.currentIndex() == -1
+        assert not window.isolation.isEnabled() and not window.pair_button.isEnabled()
+        assert "Pairing blocked" in window.message.text()
+        assert [name for name, _ in made[0].port.calls] == ["connect", "refresh", "scan"]
+    finally:
+        close(qapp, owner)
+
+
 def test_close_retains_visible_disabled_window_until_entered_work_and_cleanup_join(
     qapp: QApplication,
     candidate_process: None,

@@ -188,7 +188,11 @@ class PairingController:
             message="Outcome uncertain. Reconcile explicitly; do not retry."
             if self._uncertain
             else {
-                "scan": "Scan completed. Model PID only: select explicitly and acknowledge isolation.",
+                "scan": (
+                    "Scan completed. Model PID only: select explicitly and acknowledge isolation."
+                    if state.candidates == (0xE8,)
+                    else "Pairing blocked. The scan must report exactly one Naga V3 Pro entry."
+                ),
                 "pair": "Verified Naga identity received. No settings, remapping or receiver recovery applied.",
                 "reconcile": "Explicit reconciliation completed; no pairing mutation was retried.",
                 "refresh": "Readiness checked without scanning. Existing selection was cleared.",
@@ -236,6 +240,9 @@ class PairingController:
             raise PairingError("NotReady")
         if self._cancel is not None and not self._cancel.done():
             raise PairingError("Busy")
+        # The adapter may already have queued a pair. Fence it before yielding to
+        # the separate task that performs the producer's local cancellation.
+        self.port.fence_pending()
         self._revision += 1
         self._proof = None
         self._uncertain = True
