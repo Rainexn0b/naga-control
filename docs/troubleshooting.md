@@ -380,6 +380,12 @@ devices. Avoid posting raw device lists or full journals.
 
 ## Service says `absent` or mappings do nothing
 
+If the pointer works over Bluetooth, the service can still report `absent`.
+Settings and remapping require either a USB data cable or the original
+HyperSpeed receiver, one at a time. The development branch has a
+[read-only Bluetooth check](bluetooth.md) for identifying this situation.
+The v0.6.3 AppImage does not include that command.
+
 If the mouse is detected but the OpenRazer Python client is missing, the Device
 tab shows **OpenRazer not installed** with an installation-guide button. This
 means the service cannot find `openrazer.client`, not that the mouse is unplugged.

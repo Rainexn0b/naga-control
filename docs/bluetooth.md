@@ -49,3 +49,27 @@ requires a matching physical USB ancestor (`1532:00E7` wired or `1532:00E8`
 HyperSpeed), and hardware operations still require OpenRazer. On 2026-12-28,
 the source check returned one candidate while the mouse was in Bluetooth
 mode. The automated tests use synthetic sysfs trees.
+
+## Evidence and remaining work
+
+The OpenRazer `6af8abdc` driver registers the two USB transports. Its
+`00E8` wireless ID refers to the receiver. The Bluetooth record cannot be
+substituted for that receiver.
+
+The [community captures for OpenRazer PR #2904](https://github.com/openrazer/openrazer/pull/2904#issuecomment-8138160402)
+report the same `068E:00E9` tuple on Windows 11 with Synapse 4.0.896 and
+firmware 1.1.0.0. On 2026-12-28 we checked all 20 entries in the archive's
+checksum manifest and confirmed Bluetooth LE writes and notifications in
+each of the four recordings (body and 2-, 6- and 12-button plates). Archive
+SHA-256: `d51e6d3912468761b529ee7f7411f9531fb2ad6ad38136232d9ed9ce35fda2ab`.
+
+The contributor describes a separate Bluetooth protocol for settings such
+as DPI, battery and plate detection. The recordings omit Bluetooth pairing
+and docking. They cannot establish Linux event mappings, safe reconnect
+behavior or a supported OpenRazer API. Keep plate selection manual.
+
+Before enabling settings, require an OpenRazer backend that exposes the
+Bluetooth transport and its supported capabilities. Before enabling input,
+review physical identity independently of the HID tuple, verify Linux
+press/release signatures and test disconnect while a mapped button is held.
+Settings, device-mode changes and remapping remain disabled for Bluetooth.

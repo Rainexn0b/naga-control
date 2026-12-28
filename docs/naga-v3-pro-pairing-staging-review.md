@@ -5,7 +5,12 @@
 kernel or driver was installed or loaded, and no device, desktop bus or service
 was contacted. This is not a live execution checklist.
 
-## What Was Rechecked
+## Earlier offline checks
+
+The table records the earlier staging review. For the 2026-12-28 builds and
+the freshly reconstructed dependency, see the
+[laptop trial tracker](naga-v3-pro-pairing-plan.md#laptop-trial-tracker).
+Neither set of desktop builds can be reused as a laptop build receipt.
 
 | Prerequisite | Evidence | What it does not prove |
 | --- | --- | --- |

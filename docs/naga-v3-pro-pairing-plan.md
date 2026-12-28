@@ -14,15 +14,33 @@ attended trial; the daily installation and its rollback stay untouched.
 
 | Component | Development source | Last verified |
 | --- | --- | --- |
-| Naga frontend | `Rainexn0b/naga-control`, local `feature/dock-pairing-063` at `2910d64e11d3b52ab1099efd7fbfa818f71b4db9` | Merged `dock-pairing-dev` (`ab19cc1`) onto v0.6.3 (`0848328`). All 115 focused fake/offscreen tests, Ruff lint/format and Pyright passed. |
+| Naga frontend | `Rainexn0b/naga-control` at `2e79195b88e55da1b49311155af88ddd045b573c` on `dev/transport-063` | Merged `dock-pairing-dev` (`ab19cc1`) onto v0.6.3 (`0848328`), with follow-up fixes in `2910d64`. All 115 focused fake/offscreen tests, Ruff lint/format and Pyright passed. |
 | OpenRazer driver and producer | [`Rainexn0b/openrazer` at `3974d36f`](https://github.com/Rainexn0b/openrazer/tree/3974d36fb29266672a80b3d35df1fec4f7de097a), branch `naga-v3-pro-compat-dock-dev` | 745 tests passed, including 19 foreground runner tests. The runner uses GLib and real private D-Bus with synthetic USB and kernel files in tests. |
 
 The v0.6.3 integration checks covered explicit launcher flags, ineligible scan
 results, cancellation before dispatch, and explicit recovery after a failed
 cached read without repeating pairing. Ordinary entry points remain unchanged.
-The earlier 5,954-test frontend run and six private-bus passes predate this merge.
-Full-suite, reviewed dependency and producer integration checks are separate;
-laptop staging and all physical checks remain gated below.
+
+**2026-12-28 offline integration:** The reviewed wheel was rebuilt from the
+pinned upstream file. The verified source payload receipt SHA-256 was
+`941783e4558273b2a278ca497cc8b8f78abd7c3e1154ea954dbbd9f034fdda1b`.
+Both import origins and the candidate bus class were verified. All 263 tests
+in the combined run at `4e8d0e3` passed: 123 pairing (including eight against
+the real producer on private buses with fake hardware), 14 candidate runtime,
+101 transport handover and 25 Bluetooth metadata tests. The two additional
+pairing tests confirmed that a lost pair acknowledgement requires explicit
+reconciliation without a second selection, and that connecting a simulated
+wired mouse after scanning blocks selection. Two worker probes passed under
+system Python with GLib. For repeat runs set
+`NAGA_PAIRING_PRODUCER_SOURCE` to the `3974d36f` checkout above and
+`NAGA_HANDOVER_PRODUCER_SOURCE` to a **separate** `6af8abdce9fae433e53ac187615263b43a54e525`
+checkout. The dock branch lacks the direct handover test modules.
+
+All 745 OpenRazer tests passed on the isolated bus. With `W=1 KCFLAGS=-Werror`,
+all four dock development modules compiled against `7.4.0-4-cachyos` (Clang)
+and `6.18.69-1-cachyos-lts` (GCC), with matching vermagic. No modules were
+installed or loaded. These checks do not establish laptop readiness. Rebuild
+and verify against the selected laptop before any approved trial.
 
 The foreground entries are `openrazer_daemon.local_pairing_runner` and
 `naga_control.gui.pairing_runner`. Review them as source-only candidates, not

@@ -12,10 +12,11 @@ original-receiver recovery remain unverified. Read the
 ## Current Gate
 
 Software acceptance covers the source-only OpenRazer composition and Naga
-frontend with fakes, offscreen Qt and activation-free private buses. The final
-Naga run passed 5,954 tests, with 44 skips and five hardware deselections;
-OpenRazer passed 726 tests. Those receipts identify their exact source snapshot,
-not hardware acceptance or this later documentation-only addition.
+frontend with fakes, offscreen Qt and activation-free private buses. Use the
+[laptop trial tracker](naga-v3-pro-pairing-plan.md#laptop-trial-tracker)
+for the current source revisions, dependency receipt and validation results.
+The November runs (5,954 Naga tests and 726 OpenRazer tests) covered earlier
+snapshots. Hardware acceptance remains open.
 
 **Do not launch the candidate against hardware yet.** These prerequisites still
 need an independently reviewed, explicitly approved staging plan:
