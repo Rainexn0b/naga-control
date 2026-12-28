@@ -46,7 +46,7 @@ def _output(kind: Kind, sink: Sink) -> keyboard.VirtualKeyboard | mouse.VirtualM
         return keyboard.VirtualKeyboard(
             sink, event_type=1, key_codes={"left_alt": 56, "left_ctrl": 29, "f": 33}
         )
-    return mouse.VirtualMouse(sink, event_type=1, button_codes={"back": 278, "forward": 279})
+    return mouse.VirtualMouse(sink, event_type=1, button_codes={"back": 275, "forward": 276})
 
 
 def _emit(output: keyboard.VirtualKeyboard | mouse.VirtualMouse, value: Literal[0, 1]) -> None:
@@ -62,7 +62,7 @@ def _hold_two(output: keyboard.VirtualKeyboard | mouse.VirtualMouse) -> set[int]
         output.emit(KeyOutputIntent("left_ctrl", 1))
         return {56, 29}
     output.emit(MouseButtonOutputIntent("forward", 1))
-    return {278, 279}
+    return {275, 276}
 
 
 @pytest.mark.parametrize("kind", ["keyboard", "mouse"])
@@ -86,7 +86,7 @@ def test_emit_failure_propagates_and_attempts_release_before_closing(
         _emit(output, value)
 
     assert caught.value is error  # The reader/consumer owner must receive the failure.
-    code = 56 if kind == "keyboard" else 278
+    code = 56 if kind == "keyboard" else 275
     attempted: list[Call] = [(1, code, value)]
     if phase == "syn":
         attempted.append("syn")
@@ -244,7 +244,7 @@ def test_refcounts_preserve_shared_hold_and_propagate_final_release_failure(kind
             else:
                 assert isinstance(intent, MouseButtonOutputIntent)
                 output.emit(intent)
-    code = 56 if kind == "keyboard" else 278
+    code = 56 if kind == "keyboard" else 275
     assert sink.calls == [(1, code, 1), "syn"]
     final = dispatcher.dispatch(controls[1], 0).intents
     assert final == (

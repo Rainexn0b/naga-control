@@ -18,10 +18,9 @@ from typing import Protocol, cast
 
 from naga_control.adapters.evdev.async_reader import OwnedEvdevReadiness
 from naga_control.adapters.evdev.discovery import EventNode, resolve_event_node
-from naga_control.adapters.evdev.frames import FrameParser, ParsedFrame, RawInputEvent
+from naga_control.adapters.evdev.frames import EV_REL, FrameParser, ParsedFrame, RawInputEvent
 from naga_control.ports.forwarding import ForwardingProxySpec
 
-EV_REL = 2
 EV_ABS = 3
 EV_SW = 5
 _PROXIED_TYPES = frozenset((1, EV_REL, EV_ABS, 4, EV_SW))

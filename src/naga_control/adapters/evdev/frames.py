@@ -8,7 +8,10 @@ from naga_control.domain.profiles import LogicalControlId
 
 EV_SYN = 0
 EV_KEY = 1
+EV_REL = 2
 EV_MSC = 4
+REL_HWHEEL = 6
+REL_HWHEEL_HI_RES = 12
 SYN_REPORT = 0
 SYN_DROPPED = 3
 MSC_SCAN = 4
