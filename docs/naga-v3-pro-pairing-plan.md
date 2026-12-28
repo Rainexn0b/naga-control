@@ -49,7 +49,13 @@ the frontend its actual unique bus owner and registered dock serial. Keep the
 serial private. Neither entry starts a scan automatically.
 
 - [x] Pairing-only driver, producer, and wizard implemented and software-tested.
-- [x] Spare Linux laptop selected; no laptop inventory or test has been run.
+- [x] Spare Linux laptop selected. The ordinary v0.6.3 installation and
+  matching `3.12.1.pr2904.fix2-2` packages are a separate baseline. Preserve
+  the existing configuration and rollback copies; the installed driver
+  does not establish pairing support.
+- [x] [Offline software inventory](naga-v3-pro-pairing-staging-review.md#laptop-software-preflight)
+  added at `8399b07`; 46 tests passed on synthetic files. The laptop report
+  and the boot/recovery checks below are still outstanding.
 - [ ] Record laptop kernel/headers, toolchain, module-load policy and working
   boot/recovery path. Confirm an independent keyboard, a data-capable wired
   recovery cable and exclusion of other hardware owners.

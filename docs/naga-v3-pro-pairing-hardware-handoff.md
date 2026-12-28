@@ -167,8 +167,9 @@ or cancellation of an entered pair into the first physical experiment.
 
 **Software rollback and firmware receiver recovery are different outcomes.**
 Preserve the accepted settings-only cohort and its rollback files unchanged.
-The last recorded installed OpenRazer cohort is `3.12.1.pr2904.fix3-1`; that is
-historical inventory, not a fresh inspection or proof of the running module.
+The earlier desktop inventory recorded `3.12.1.pr2904.fix3-1`. The spare laptop
+has a separate `3.12.1.pr2904.fix2-2` baseline. Recheck the actual running
+module and rollback materials on the selected test system before staging.
 
 After clean frontend **and producer** teardown, review recovery approval before
 moving transports or restoring any software. Under a separately approved recovery
