@@ -105,7 +105,8 @@ or settings, and the two records are not joined into a physical identity.
 
 The OpenRazer `6af8abdc` driver registers the two USB transports. Its
 `00E8` wireless ID refers to the receiver. The Bluetooth record cannot be
-substituted for that receiver.
+substituted for that receiver. See the [OpenRazer source review](bluetooth-openrazer.md)
+for the USB probe restrictions and the proposed read-only Bluetooth observer.
 
 The [community captures for OpenRazer PR #2904](https://github.com/openrazer/openrazer/pull/2904#issuecomment-8138160402)
 report the same `068E:00E9` tuple on Windows 11 with Synapse 4.0.896 and
