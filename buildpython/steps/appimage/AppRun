@@ -21,6 +21,13 @@ export PYTHONSAFEPATH=1
 unset PYTHONPATH
 export APPDIR
 
+# This explicit diagnostic only needs the bundled Python standard library.
+# Skip host-client imports and cache writes, even on machines without OpenRazer.
+if [ "${1:-}" = bluetooth-check ]; then
+  shift
+  exec "$PYTHON" -B -m naga_control.diagnostics.bluetooth "$@"
+fi
+
 # The host client imports daemon macro/keyboard helpers, but never starts a daemon
 # here. Expose just these packages, not host site-packages or native bindings.
 LINK_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/naga-control/host-openrazer"

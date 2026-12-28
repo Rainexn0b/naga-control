@@ -130,6 +130,9 @@ source checkout, and broad external `HOME` path support is not promised.
 
 ## Safe diagnostics
 
+For Bluetooth, use the [metadata check](bluetooth.md). It reads no input
+events. The USB capture commands below only support wired and HyperSpeed.
+
 The Milestone 0 diagnostic lists matching physical event nodes or records a
 short, read-only capture without grabbing them:
 

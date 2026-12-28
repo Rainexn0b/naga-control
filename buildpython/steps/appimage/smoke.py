@@ -41,6 +41,7 @@ def smoke_script(artifact: str, version: str) -> str:
             "app = QApplication([]); print('qt-offscreen-ok')\"",
             '"${APP[@]}" service --help',
             '"${APP[@]}" capture --help',
+            '"${APP[@]}" bluetooth-check --help',
             '"${APP[@]}" integration --help',
             '"${APP[@]}" python -c '
             + shlex.quote(

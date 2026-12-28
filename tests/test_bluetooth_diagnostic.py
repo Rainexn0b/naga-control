@@ -6,7 +6,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from scripts.diagnose_bluetooth import Finding, main, scan
+from naga_control.diagnostics.bluetooth import Finding, main, scan
 
 ENTRY = "0005:068E:00E9.00AB"
 HID_ID = b"HID_ID=0005:0000068E:000000E9"
@@ -56,7 +56,7 @@ def test_only_candidate_uevent_is_read_and_output_is_fixed(
     assert err == ""
     assert out == (
         "Naga V3 Pro Bluetooth HID metadata candidate (BUS_BLUETOOTH 068E:00E9). "
-        "Identity and device support are unverified.\n"
+        "For settings and remapping, use USB or HyperSpeed, one at a time.\n"
     )
 
 

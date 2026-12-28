@@ -1,4 +1,4 @@
-"""Source-only Linux Bluetooth HID metadata check. See docs/bluetooth.md."""
+"""Read-only Linux Bluetooth HID metadata check. See docs/bluetooth.md."""
 
 import re
 import stat
@@ -12,14 +12,17 @@ from pathlib import Path
 _ENTRY = re.compile(r"0005:068E:00E9\.[0-9A-F]{4,8}", re.ASCII | re.IGNORECASE)
 _HID_ID = b"HID_ID=0005:0000068E:000000E9"
 _MAX_UEVENT = 65536
-_USAGE = "Usage: python3 scripts/diagnose_bluetooth.py [--help]"
+_USAGE = (
+    "Usage: Naga-Control-x86_64.AppImage bluetooth-check [--help]\n"
+    "   or: python3 src/naga_control/diagnostics/bluetooth.py [--help]"
+)
 
 
 class Finding(Enum):
     CANDIDATE = (
         0,
         "Naga V3 Pro Bluetooth HID metadata candidate (BUS_BLUETOOTH 068E:00E9). "
-        "Identity and device support are unverified.",
+        "For settings and remapping, use USB or HyperSpeed, one at a time.",
     )
     ABSENT = (1, "No matching Bluetooth HID metadata found.")
     AMBIGUOUS = (2, "Ambiguous Bluetooth HID metadata. No device selected.")

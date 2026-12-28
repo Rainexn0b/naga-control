@@ -1,17 +1,19 @@
 # Naga V3 Pro Bluetooth metadata diagnostic
 
-Use this source-only check to answer one question: does Linux currently list
+Use this check to answer one question: does Linux currently list
 one HID record matching the Bluetooth IDs observed for a Naga V3 Pro?
 
 From a source checkout on Linux, as a regular user with Python 3.12 or newer:
 
 ```bash
-python3 scripts/diagnose_bluetooth.py
+python3 src/naga_control/diagnostics/bluetooth.py
 ```
 
 The script uses only the Python standard library. It runs once and prints a
-fixed summary. `--help` shows usage without scanning. There is no AppImage
-command, background task or GUI integration.
+fixed summary. `--help` shows usage without scanning. AppImages built from
+this development branch also accept `bluetooth-check` as their first argument
+and skip OpenRazer setup for that command. **The v0.6.3 release does not have
+this command.** There is no background task or GUI integration.
 
 | Exit | Meaning |
 | --- | --- |
@@ -23,7 +25,7 @@ command, background task or GUI integration.
 
 ## What the check reads
 
-One supplied observation had `HID_ID=0005:0000068E:000000E9` and a Naga V3 Pro
+One Linux observation had `HID_ID=0005:0000068E:000000E9` and a Naga V3 Pro
 model label. The tuple is `BUS_BLUETOOTH` (`0005`), vendor `068E`, product
 `00E9`. The Bluetooth vendor value differs from the USB vendor `1532`.
 
@@ -44,5 +46,6 @@ or writes settings.
 
 This check grants no input or hardware access. Production discovery still
 requires a matching physical USB ancestor (`1532:00E7` wired or `1532:00E8`
-HyperSpeed), and hardware operations still require OpenRazer. The diagnostic
-was tested with synthetic sysfs trees only.
+HyperSpeed), and hardware operations still require OpenRazer. On 2026-12-28,
+the source check returned one candidate while the mouse was in Bluetooth
+mode. The automated tests use synthetic sysfs trees.

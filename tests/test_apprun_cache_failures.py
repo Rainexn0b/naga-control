@@ -26,9 +26,9 @@ class Launcher:
     links: Path
     env: dict[str, str]
 
-    def run(self, command: str = "service") -> subprocess.CompletedProcess[str]:
+    def run(self, command: str = "service", *args: str) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
-            ["/bin/bash", str(self.appdir / "AppRun"), command],
+            ["/bin/bash", str(self.appdir / "AppRun"), command, *args],
             env=self.env,
             capture_output=True,
             text=True,
@@ -93,6 +93,18 @@ def launcher(tmp_path: Path) -> Launcher:
         NO_HOST_PACKAGES="0",
     )
     return Launcher(root, appdir, host, cache / "naga-control/host-openrazer", env)
+
+
+def test_bluetooth_check_bypasses_host_lookup_and_cache(launcher: Launcher) -> None:
+    _executable(launcher.root / "discover", 'touch "$HOME/discovery-ran"\n')
+    Path(launcher.env["HOME"]).mkdir()
+    result = launcher.run("bluetooth-check", "--help")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        "bundled-python:-B -m naga_control.diagnostics.bluetooth --help\nbridge:UNSET\n"
+    )
+    assert not (Path(launcher.env["HOME"]) / "discovery-ran").exists()
+    assert not launcher.links.exists()
 
 
 def test_fresh_writable_cache_starts_python(launcher: Launcher) -> None:

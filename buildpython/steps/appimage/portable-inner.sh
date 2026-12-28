@@ -51,8 +51,8 @@ require_nonroot() {
 
 require_toolchain() {
   test "$(uname -m)" = "x86_64"
-  "$CONTROL_BIN" --version | grep -q "$EXPECTED_PY"
-  getconf GNU_LIBC_VERSION | grep -q "$EXPECTED_GLIBC"
+  "$CONTROL_BIN" --version | grep "$EXPECTED_PY" >/dev/null
+  getconf GNU_LIBC_VERSION | grep "$EXPECTED_GLIBC" >/dev/null
 }
 
 require_clean_python_env() {
@@ -180,6 +180,7 @@ phase_check() {
   APPDIR="$APPDIR" QT_QPA_PLATFORM=offscreen HOME="$HOME" "$APPRUN" python -c "from PySide6.QtWidgets import QApplication; from naga_control.gui.app import main; app = QApplication([]); print('qt-offscreen-ok')"
   APPDIR="$APPDIR" QT_QPA_PLATFORM=offscreen HOME="$HOME" "$APPRUN" service --help >/dev/null
   APPDIR="$APPDIR" QT_QPA_PLATFORM=offscreen HOME="$HOME" "$APPRUN" capture --help >/dev/null
+  APPDIR="$APPDIR" HOME="$HOME" "$APPRUN" bluetooth-check --help >/dev/null
   APPDIR="$APPDIR" QT_QPA_PLATFORM=offscreen HOME="$HOME" "$APPRUN" integration --help >/dev/null
   APPDIR="$APPDIR" QT_QPA_PLATFORM=offscreen HOME="$HOME" "$APPRUN" python -c "from pathlib import Path; from tempfile import TemporaryDirectory; from naga_control.integration_cli import default_source_dir, install; from contextlib import ExitStack; stack = ExitStack(); temporary = Path(stack.enter_context(TemporaryDirectory())); installed = install(default_source_dir(), home=temporary / 'home', udev_dir=temporary / 'udev', exec_prefix=Path('/test/naga.AppImage')); assert len(installed) == 8; assert 'KillMode=mixed' in (temporary / 'home/.config/systemd/user/naga-control.service').read_text(); stack.close(); print('integration-payload-ok')"
   printf '%s\n' "baseline userspace smoke pass (desktop/hardware acceptance still required)"
