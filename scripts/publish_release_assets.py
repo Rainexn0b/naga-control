@@ -11,6 +11,7 @@ import sys
 import tempfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
+from time import sleep
 from typing import Any
 
 if __package__ in (None, ""):
@@ -40,6 +41,20 @@ def release_assets(release: dict[str, Any]) -> dict[str, int]:
 def list_releases(call: Gh, repository: str) -> list[dict[str, Any]]:
     pages = json.loads(call(["api", "--paginate", "--slurp", f"repos/{repository}/releases"]))
     return [release for page in pages for release in page]
+
+
+def find_created_release(call: Gh, repository: str, tag: str) -> dict[str, Any]:
+    """Allow for GitHub's release list lagging behind a successful draft creation."""
+    for delay in (0, 1, 2, 4, 8):
+        if delay:
+            sleep(delay)
+        # Only retry a successful listing with no match. Creation is never repeated.
+        matches = [r for r in list_releases(call, repository) if r.get("tag_name") == tag]
+        if len(matches) > 1:
+            raise ValueError("Ambiguous release metadata")
+        if matches:
+            return matches[0]
+    raise ValueError(f"Fresh release lookup failed for {tag}; refusing asset mutation")
 
 
 def draft_release_id(release: dict[str, Any], tag: str) -> int:
@@ -155,13 +170,7 @@ def publish(
                 str(notes_file),
             ]
         )
-        releases = list_releases(call, repository)
-        matches = [release for release in releases if release.get("tag_name") == tag]
-        if len(matches) > 1:
-            raise ValueError("Ambiguous release metadata")
-        if not matches:
-            raise ValueError("Fresh release lookup failed; refusing asset mutation")
-        existing = matches[0]
+        existing = find_created_release(call, repository, tag)
     identifier = draft_release_id(existing, tag)
     current = checked_fetch(call, repository, identifier, tag)
     if current.get("draft") is not True:

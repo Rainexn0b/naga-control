@@ -31,6 +31,7 @@ class FakeGh:
         self.list_calls = 0
         self.fetch_calls = 0
         self.fail_relist = False
+        self.hidden_after_create = 0
         self.fail_fetch = False
         self.duplicate_after_create = False
         self.fresh_bad: str | None = None
@@ -51,6 +52,9 @@ class FakeGh:
         self.list_calls += 1
         if self.fail_relist and self.list_calls >= 2:
             raise subprocess.CalledProcessError(1, ["fake-gh", "api", "releases"])
+        if self.release is not None and self.list_calls > 1 and self.hidden_after_create:
+            self.hidden_after_create -= 1
+            return json.dumps([self.previous])
         releases = [*self.previous, *([self.release] if self.release is not None else [])]
         if self.duplicate_after_create and self.list_calls >= 2 and self.release is not None:
             duplicate = dict(self.release)

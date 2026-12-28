@@ -221,12 +221,15 @@ def test_fake_tag_endpoint_404_and_unknown_id_rejected() -> None:
 
 @pytest.mark.parametrize("bad", ["missing", "bool", "str", "zero", "negative", "wrongtag"])
 def test_fresh_listing_with_invalid_id_refuses_upload(
-    prepared: tuple[Path, Path, Path], bad: str
+    prepared: tuple[Path, Path, Path], bad: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    delays: list[int] = []
+    monkeypatch.setattr(publisher, "sleep", delays.append)
     fake = FakeGh("v0.4.0", None)
     fake.fresh_bad = bad
     with pytest.raises(ValueError, match=r"identifier|mismatch|lookup|Fresh"):
         publish(prepared, fake)
+    assert delays == ([1, 2, 4, 8] if bad == "wrongtag" else [])
     assert all(command[:2] != ["release", "upload"] for command in fake.commands)
     assert all(command[:2] != ["release", "edit"] for command in fake.commands)
     assert not any(command[:3] == ["api", "--method", "DELETE"] for command in fake.commands)
@@ -253,11 +256,35 @@ def test_existing_draft_with_invalid_id_refuses_mutation(
     assert fake.mutations() == []
 
 
+@pytest.mark.parametrize("misses", [1, 4, 5])
+def test_new_draft_visibility_lag_only_retries_reads(
+    prepared: tuple[Path, Path, Path], monkeypatch: pytest.MonkeyPatch, misses: int
+) -> None:
+    delays: list[int] = []
+    monkeypatch.setattr(publisher, "sleep", delays.append)
+    fake = FakeGh("v0.4.0", None)
+    fake.previous = [{"tag_name": "v0.3.0", "draft": False, "prerelease": False}]
+    fake.hidden_after_create = misses
+    if misses == 5:
+        with pytest.raises(ValueError, match="Fresh release lookup failed"):
+            publish(prepared, fake)
+        assert [c[1] for c in fake.mutations()] == ["create"]
+        assert fake.fetch_calls == 0
+        assert fake.release is not None and fake.release["draft"]
+    else:
+        assert "verified and published" in publish(prepared, fake)
+        assert [c[1] for c in fake.mutations()] == ["create", "upload", "edit"]
+        assert fake.remote == copy_assets(prepared[1])
+    assert delays == [1, 2, 4, 8][:misses]
+    assert fake.list_calls == 2 + len(delays)
+
+
 def test_fresh_relist_failure_refuses_upload(prepared: tuple[Path, Path, Path]) -> None:
     fake = FakeGh("v0.4.0", None)
     fake.fail_relist = True
     with pytest.raises(subprocess.CalledProcessError):
         publish(prepared, fake)
+    assert fake.list_calls == 2
     assert all(command[:2] != ["release", "upload"] for command in fake.commands)
     assert all(command[:2] != ["release", "edit"] for command in fake.commands)
 
