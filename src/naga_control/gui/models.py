@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, cast
 
 
@@ -37,6 +37,7 @@ class ServiceSnapshotView:
     mode_ready: bool = False
     mode_error: str | None = None
     error_code: str | None = None
+    bluetooth_candidate: bool = False
 
 
 def parse_snapshot(document: str) -> ServiceSnapshotView:
@@ -66,6 +67,7 @@ def parse_snapshot(document: str) -> ServiceSnapshotView:
         mode_ready=payload.get("mode_ready") is True,
         mode_error=_optional_str(payload.get("mode_error")),
         error_code=_optional_str(payload.get("error_code")),
+        bluetooth_candidate=payload.get("bluetooth_candidate") is True,
     )
 
 
@@ -132,6 +134,9 @@ class ServiceModel:
         replacement = ConnectionState(reachable=False, detail=detail)
         if self.connection != replacement:
             self.connection = replacement
+            # A reconnect alone cannot confirm a hint from the previous session.
+            if self.snapshot and self.snapshot.bluetooth_candidate:
+                self.snapshot = replace(self.snapshot, bluetooth_candidate=False)
             self._changed()
 
     def apply_snapshot(self, view: ServiceSnapshotView) -> None:
